@@ -1,0 +1,68 @@
+<view class="screen">
+  <text class="screen-title">配送下单</text>
+  <text wx:if="{{view}}" class="screen-muted screen-intro">{{view.buyerName}}</text>
+
+  <view wx:if="{{loading}}" class="screen-section surface status-panel" aria-role="status">
+    <text>正在读取下单资料</text>
+  </view>
+
+  <view wx:elif="{{error}}" class="screen-section surface status-panel">
+    <text class="status-panel-title">下单资料加载失败</text>
+    <text class="screen-muted">{{error}}</text>
+    <button class="primary-action" bindtap="loadBootstrap">重新加载</button>
+  </view>
+
+  <form wx:elif="{{view}}" bindsubmit="submitOrder">
+    <view class="screen-section">
+      <text class="screen-section-title">配送信息</text>
+      <view class="surface">
+        <picker
+          wx:if="{{view.deliveryAddresses.length}}"
+          range="{{view.deliveryAddresses}}"
+          range-key="name"
+          value="{{deliveryAddressIndex}}"
+          bindchange="onDeliveryAddressChange"
+          aria-label="选择收货地"
+        >
+          <view class="record-row">
+            <view>
+              <text class="record-value">收货地</text>
+              <text class="record-description">
+                {{view.deliveryAddresses[deliveryAddressIndex].address}}
+              </text>
+            </view>
+            <text class="record-value">
+              {{view.deliveryAddresses[deliveryAddressIndex].name}} ›
+            </text>
+          </view>
+        </picker>
+        <view wx:else class="record-row">
+          <text>收货地</text>
+          <text class="record-value">暂无已审核收货地</text>
+        </view>
+        <view class="record-row">
+          <text>每车计划吨位</text>
+          <text class="record-value">{{view.plannedTons}} 吨</text>
+        </view>
+      </view>
+    </view>
+
+    <view class="screen-section">
+      <text class="screen-section-title">报价及费用</text>
+      <view class="surface">
+        <view class="record-row">
+          <text>货源报价</text>
+          <text class="record-value">待选择</text>
+        </view>
+        <view class="record-row">
+          <text>预计货款（元）</text>
+          <text class="record-value">待核算</text>
+        </view>
+      </view>
+      <text class="screen-intro screen-muted">接入报价和订单提交后，核对货款再提交。</text>
+      <button class="primary-action" form-type="submit" disabled="{{true}}">
+        提交订单 · 待实现
+      </button>
+    </view>
+  </form>
+</view>

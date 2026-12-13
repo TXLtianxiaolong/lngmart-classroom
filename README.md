@@ -15,8 +15,8 @@ pnpm dev
 
 也可用 `pnpm start` 启动普通服务。默认地址是 [http://127.0.0.1:3000](http://127.0.0.1:3000)，服务运行只依赖 Node.js 内置的 HTTP 与 SQLite 模块。
 
-- **卖家和运营**用浏览器打开上述地址，切换工作台。卖家可查询货源地及每吨 200 元的配送线路，运营可查询买家、合同和零余额账户。
-- **买家**在微信开发者工具中导入 [miniapp](miniapp/) 目录，选择你有权限的 AppID 或开发者工具提供的测试号，登录后点击编译。公共配置中的 `touristappid` 用作占位；本机联调地址已填写，编译后可在模拟器中查看企业、合同、收货地和账户。若模拟器提示域名校验问题，在项目本地设置中启用「不校验合法域名、web-view（业务域名）、TLS 版本以及 HTTPS 证书」后重新编译。
+- **卖家和运营**用浏览器打开上述地址，切换工作台。卖家在独立的[货源地](http://127.0.0.1:3000/?page=sources)与[配送线路](http://127.0.0.1:3000/?page=routes)列表筛选真实数据；发布报价、订单履约、到账登记和资金流水都有自己的页面。
+- **买家**在微信开发者工具中导入 [miniapp](miniapp/) 目录，选择你有权限的 AppID 或开发者工具提供的测试号，登录后点击编译。公共配置中的 `touristappid` 用作占位；本机联调地址已填写，编译后从「报价」「订单」「资料」三个标签页进入。在报价和订单页可以打开下单、交割表单；资料页展示企业、合同、收货地和账户。若模拟器提示域名校验问题，在项目本地设置中启用「不校验合法域名、web-view（业务域名）、TLS 版本以及 HTTPS 证书」后重新编译。
 - **独立练习数据**首次启动会在 `data/classroom.sqlite` 写入一份种子，后续启动保留课堂记录。需要全新的数据时，用 `CLASSROOM_DB_PATH` 指向另一个本地 SQLite 文件，或在另一份项目目录启动。服务端口可用 `PORT` 配置；更换端口时同步修改 [小程序 API 地址](miniapp/config.js)。
 
 课堂服务默认只监听本机，三个演示身份使用公开的课堂标识。校园网络或真机部署应使用隔离的课堂环境，并按微信的 AppID 和服务域名要求配置。
@@ -31,6 +31,10 @@ pnpm dev
 | `GET /api/bootstrap` | `Bearer classroom-ops`    | 当前身份、演示买家和账户                     |
 
 把以上课堂身份值放在 `Authorization` 请求头。三个身份均有 `identity` 和 `scenario.plannedTons`。金额字段用整数分，例如线路的 `freightFenPerTon` 为 `20000`，页面显示 200 元/吨。种子记录、建表 SQL 和查询分别见 [seed.json](server/seed.json)、[schema.sql](server/schema.sql) 和 [bootstrap.js](server/bootstrap.js)。
+
+## 学员从哪里开始
+
+[课堂任务地图](docs/student-task-map.md) 把页面、实现文件、接线位置和验收结果放在同一行。交易写入随学员的 OpenSpec 变更实现。
 
 ## 用 OpenSpec 做第一项任务
 

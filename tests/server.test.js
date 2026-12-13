@@ -150,7 +150,17 @@ test('the local server serves the web entry, scripts, and shared theme', async (
   await withServer(':memory:', async (origin) => {
     for (const [path, contentType] of [
       ['/', /text\/html/],
+      ['/?page=sources', /text\/html/],
+      ['/?page=routes', /text\/html/],
       ['/app.js', /javascript/],
+      ['/ui.js', /javascript/],
+      ['/features/sources.js', /javascript/],
+      ['/features/routes.js', /javascript/],
+      ['/features/seller-quotes.js', /javascript/],
+      ['/features/seller-orders.js', /javascript/],
+      ['/features/ops-deposits.js', /javascript/],
+      ['/features/ops-accounts.js', /javascript/],
+      ['/features/ops-ledger.js', /javascript/],
       ['/styles.css', /text\/css/],
       ['/tokens.css', /text\/css/],
     ]) {
@@ -159,5 +169,28 @@ test('the local server serves the web entry, scripts, and shared theme', async (
       assert.match(response.headers.get('content-type'), contentType);
       assert.ok((await response.text()).length > 0, path);
     }
+  });
+});
+
+test('classroom trade pages do not expose transaction writes', async () => {
+  await withServer(':memory:', async (origin) => {
+    const writeEndpoints = [
+      ['seller', '/api/quotes'],
+      ['ops', '/api/deposits'],
+      ['buyer', '/api/orders'],
+      ['seller', '/api/orders/classroom-order/confirm'],
+    ];
+
+    for (const [role, path] of writeEndpoints) {
+      const response = await fetch(origin + path, {
+        method: 'POST',
+        headers: { Authorization: `Bearer classroom-${role}` },
+      });
+      assert.equal(response.status, 404, path);
+      assert.equal((await response.json()).error.code, 'NOT_FOUND');
+    }
+    const ops = await bootstrap(origin, 'ops');
+    assert.equal(ops.accounts[0].totalFen, 0);
+    assert.equal(ops.accounts[0].reservedFen, 0);
   });
 });

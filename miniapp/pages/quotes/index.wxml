@@ -1,0 +1,55 @@
+<view class="quote-hero">
+  <text class="screen-title">采购报价</text>
+  <view wx:if="{{view.account}}" class="quote-balance">
+    <text class="balance-label">可用余额</text>
+    <text class="balance-figure">¥{{view.account.available}}</text>
+  </view>
+</view>
+
+<view class="screen quote-screen">
+  <view wx:if="{{loading && !view}}" class="surface status-panel" aria-role="status">
+    <text>正在读取课堂采购资料</text>
+  </view>
+
+  <view wx:elif="{{error}}" class="surface status-panel">
+    <text class="status-panel-title">采购资料加载失败</text>
+    <text class="screen-muted">{{error}}</text>
+    <button class="primary-action" bindtap="loadQuotes">重新加载</button>
+  </view>
+
+  <block wx:elif="{{view}}">
+    <picker
+      wx:if="{{view.deliveryAddresses.length}}"
+      range="{{view.deliveryAddresses}}"
+      range-key="name"
+      value="{{deliveryAddressIndex}}"
+      bindchange="onDeliveryAddressChange"
+      aria-label="选择收货地"
+    >
+      <view class="surface address-field">
+        <view class="address-pin"></view>
+        <view class="address-content">
+          <text class="screen-muted address-label">收货地</text>
+          <text class="record-value">{{view.deliveryAddresses[deliveryAddressIndex].name}}</text>
+        </view>
+        <view class="address-chevron"></view>
+      </view>
+    </picker>
+    <view wx:else class="surface status-panel">
+      <text class="status-panel-title">暂无已审核收货地</text>
+      <text class="screen-muted">请到资料页核对收货地。</text>
+    </view>
+
+    <!-- 接线后在这里渲染 loadQuotes 返回的报价。 -->
+    <view wx:if="{{!quotes.length}}" class="empty-state quote-empty">
+      <view class="empty-document" aria-hidden="true">
+        <view></view>
+        <view></view>
+        <view></view>
+      </view>
+      <text class="empty-title">暂无报价</text>
+      <text class="screen-muted">等待卖家发布课堂报价。</text>
+      <button class="primary-action action-inline" bindtap="openOrderForm">查看下单表单</button>
+    </view>
+  </block>
+</view>

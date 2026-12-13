@@ -1,9 +1,25 @@
 {
-  "pages": ["pages/index/index"],
+  "pages": [
+    "pages/quotes/index",
+    "pages/orders/index",
+    "pages/index/index",
+    "pages/order-create/index",
+    "pages/order-detail/index"
+  ],
   "window": {
     "navigationBarTitleText": "LNGMart 课堂版",
-    "navigationBarBackgroundColor": "#0b604f",
-    "navigationBarTextStyle": "white",
+    "navigationBarBackgroundColor": "#ffffff",
+    "navigationBarTextStyle": "black",
     "backgroundColor": "#f5f7f4"
+  },
+  "tabBar": {
+    "color": "#536963",
+    "selectedColor": "#0b604f",
+    "backgroundColor": "#ffffff",
+    "list": [
+      { "pagePath": "pages/quotes/index", "text": "报价" },
+      { "pagePath": "pages/orders/index", "text": "订单" },
+      { "pagePath": "pages/index/index", "text": "资料" }
+    ]
   }
 }

@@ -1,0 +1,16 @@
+<view class="screen">
+  <text class="screen-title">我的订单</text>
+  <text class="screen-muted screen-intro">查看配送进度并确认交割。</text>
+
+  <!-- 接线后在这里渲染 loadOrders 返回的订单。 -->
+  <view wx:if="{{!orders.length}}" class="screen-section surface empty-state">
+    <view class="empty-document" aria-hidden="true">
+      <view></view>
+      <view></view>
+      <view></view>
+    </view>
+    <text class="empty-title">暂无订单</text>
+    <text class="screen-muted">完成下单练习后，从订单列表进入对应详情。</text>
+    <button class="primary-action action-inline" bindtap="openDeliveryForm">查看交割表单</button>
+  </view>
+</view>

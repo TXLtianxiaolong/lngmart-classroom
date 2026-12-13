@@ -12,7 +12,17 @@ const staticFiles = new Map([
   ['/index.html', index],
   ['/tokens.css', { file: 'tokens.css', type: 'text/css; charset=utf-8' }],
   ['/styles.css', { file: 'styles.css', type: 'text/css; charset=utf-8' }],
-  ['/app.js', { file: 'app.js', type: 'text/javascript; charset=utf-8' }],
+  ...[
+    'app.js',
+    'ui.js',
+    'features/sources.js',
+    'features/routes.js',
+    'features/seller-quotes.js',
+    'features/seller-orders.js',
+    'features/ops-deposits.js',
+    'features/ops-accounts.js',
+    'features/ops-ledger.js',
+  ].map((file) => ['/' + file, { file, type: 'text/javascript; charset=utf-8' }]),
 ]);
 
 function sendJson(response, status, payload, headers = {}) {

@@ -1,0 +1,83 @@
+.quote-hero {
+  max-width: 900rpx;
+  margin: 0 auto;
+  padding: var(--space-4);
+  box-sizing: border-box;
+  border-radius: 0 0 var(--radius-card) var(--radius-card);
+  background: var(--color-accent);
+  color: var(--color-surface);
+}
+
+.quote-balance {
+  margin-top: var(--space-4);
+  padding: var(--space-3);
+  border-radius: var(--radius-control);
+  background: var(--color-success-surface);
+  color: var(--color-accent);
+}
+
+.balance-label,
+.balance-figure,
+.address-label {
+  display: block;
+}
+
+.balance-figure {
+  font-size: 52rpx;
+  font-weight: 700;
+  line-height: 1.2;
+  margin-top: var(--space-1);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.address-field {
+  display: flex;
+  align-items: center;
+  min-height: 136rpx;
+  padding: var(--space-2) var(--space-3);
+  box-sizing: border-box;
+}
+
+.address-pin {
+  width: 28rpx;
+  height: 28rpx;
+  border: 3rpx solid var(--color-accent);
+  border-radius: 50% 50% 50% 0;
+  transform: rotate(-45deg);
+  margin: 0 var(--space-3) var(--space-1) var(--space-1);
+  flex-shrink: 0;
+}
+
+.address-pin::after {
+  content: '';
+  display: block;
+  width: 8rpx;
+  height: 8rpx;
+  margin: 10rpx;
+  border-radius: 50%;
+  background: var(--color-accent);
+}
+
+.address-content {
+  min-width: 0;
+  flex: 1;
+}
+
+.address-label {
+  font-size: 26rpx;
+}
+
+.address-chevron {
+  width: 12rpx;
+  height: 12rpx;
+  margin: 0 var(--space-1) 0 var(--space-2);
+  border-right: 2rpx solid var(--color-muted);
+  border-top: 2rpx solid var(--color-muted);
+  transform: rotate(45deg);
+  flex-shrink: 0;
+}
+
+.quote-empty {
+  margin-top: var(--space-3);
+}

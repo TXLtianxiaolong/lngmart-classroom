@@ -1,0 +1,9 @@
+{
+  "pages": ["pages/index/index"],
+  "window": {
+    "navigationBarTitleText": "LNGMart 课堂版",
+    "navigationBarBackgroundColor": "#0b604f",
+    "navigationBarTextStyle": "white",
+    "backgroundColor": "#f5f7f4"
+  }
+}

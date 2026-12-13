@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0b604f" />
+    <link rel="icon" href="data:," />
+    <title>LNGMart 课堂工作台</title>
+    <link rel="stylesheet" href="/tokens.css" />
+    <link rel="stylesheet" href="/styles.css" />
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="wordmark">
+          <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+          <div class="brand-text"><strong>LNGMart</strong><span>课堂工作台</span></div>
+        </div>
+        <div class="role-switch" role="group" aria-label="切换课堂工作台">
+          <button type="button" data-role="ops" aria-pressed="true">运营后台</button>
+          <button type="button" data-role="seller" aria-pressed="false">卖家后台</button>
+        </div>
+      </div>
+    </header>
+    <main class="workspace">
+      <div class="page-heading">
+        <div>
+          <h1 id="page-title">运营后台</h1>
+          <p id="page-summary">核对买家准入状态和账户余额。</p>
+        </div>
+        <div class="session" id="session" hidden>
+          <span class="session-mark" aria-hidden="true"></span>
+          <div><strong id="session-name"></strong><span id="session-subject"></span></div>
+        </div>
+      </div>
+      <div class="status-panel" id="status-panel">
+        <p id="status" role="status">正在读取课堂资料…</p>
+        <button class="retry" id="retry" type="button" hidden>重新加载</button>
+      </div>
+      <div class="data-panels" id="data-panels" aria-busy="true" hidden></div>
+      <noscript><p>请启用 JavaScript 后打开课堂工作台。</p></noscript>
+    </main>
+  </body>
+</html>

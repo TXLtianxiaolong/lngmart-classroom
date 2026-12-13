@@ -1,0 +1,12 @@
+node_modules/
+data/
+coverage/
+output/
+.playwright-cli/
+pnpm-lock.yaml
+.agents/
+.claude/skills/
+.cursor/skills/
+.cursor/commands/
+project.private.config.json
+LICENSE

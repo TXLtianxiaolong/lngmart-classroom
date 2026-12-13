@@ -1,0 +1,10 @@
+node_modules/
+data/
+coverage/
+output/
+.playwright-cli/
+.env
+.env.*
+.DS_Store
+*.log
+project.private.config.json

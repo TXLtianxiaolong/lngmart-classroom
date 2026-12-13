@@ -1,0 +1,37 @@
+{
+  "name": "lngmart-classroom",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "易采气课堂教学底座",
+  "license": "MIT",
+  "engines": {
+    "node": ">=24.15 <25",
+    "pnpm": ">=9.12 <10"
+  },
+  "packageManager": "pnpm@9.12.3",
+  "scripts": {
+    "dev": "node --watch server/index.js",
+    "start": "node server/index.js",
+    "test": "node --test",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "tokens": "node scripts/design-tokens.js",
+    "tokens:check": "node scripts/design-tokens.js --check",
+    "spec:check": "openspec validate --all --strict && openspec validate --archived --strict",
+    "check": "pnpm tokens:check && pnpm format:check && pnpm lint && pnpm spec:check && pnpm test"
+  },
+  "devDependencies": {
+    "@eslint/js": "9",
+    "@fission-ai/openspec": "2.4.0",
+    "eslint": "9",
+    "globals": "16",
+    "prettier": "3"
+  },
+  "pnpm": {
+    "overrides": {
+      "skills@1.9.0>tar": "8.1.8"
+    }
+  }
+}

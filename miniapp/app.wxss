@@ -1,0 +1,16 @@
+@import './tokens.wxss';
+
+page {
+  background: var(--color-canvas);
+  color: var(--color-text);
+  font-family:
+    system-ui,
+    -apple-system,
+    sans-serif;
+  font-size: 28rpx;
+  line-height: 1.55;
+}
+
+button::after {
+  border: 0;
+}

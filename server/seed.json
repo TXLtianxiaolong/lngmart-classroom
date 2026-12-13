@@ -1,0 +1,72 @@
+{
+  "buyer": {
+    "id": "buyer-01",
+    "name": "课堂买家 A",
+    "status": "APPROVED"
+  },
+  "seller": {
+    "id": "seller-01",
+    "name": "课堂卖家 A"
+  },
+  "ops": {
+    "id": "ops-01",
+    "name": "课堂运营"
+  },
+  "identities": [
+    {
+      "id": "user-buyer",
+      "role": "buyer",
+      "subjectId": "buyer-01",
+      "displayName": "采购同学",
+      "token": "classroom-buyer"
+    },
+    {
+      "id": "user-seller",
+      "role": "seller",
+      "subjectId": "seller-01",
+      "displayName": "销售同学",
+      "token": "classroom-seller"
+    },
+    {
+      "id": "user-ops",
+      "role": "ops",
+      "subjectId": "ops-01",
+      "displayName": "运营同学",
+      "token": "classroom-ops"
+    }
+  ],
+  "sourceSite": {
+    "id": "source-01",
+    "sellerId": "seller-01",
+    "name": "课堂货源地 A",
+    "address": "课堂示例区 · 供货点 1",
+    "status": "ENABLED"
+  },
+  "deliveryAddress": {
+    "id": "address-01",
+    "buyerId": "buyer-01",
+    "name": "课堂收货地 A",
+    "address": "课堂示例区 · 收货点 1",
+    "status": "APPROVED"
+  },
+  "contract": {
+    "id": "contract-01",
+    "buyerId": "buyer-01",
+    "sellerId": "seller-01",
+    "status": "ACTIVE",
+    "expiresAt": "2099-12-31"
+  },
+  "route": {
+    "id": "route-01",
+    "sourceSiteId": "source-01",
+    "deliveryAddressId": "address-01",
+    "freightFenPerTon": 20000
+  },
+  "account": {
+    "id": "account-01",
+    "buyerId": "buyer-01",
+    "status": "ACTIVE",
+    "totalFen": 0,
+    "reservedFen": 0
+  }
+}

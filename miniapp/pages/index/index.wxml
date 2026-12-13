@@ -1,0 +1,108 @@
+<view class="page">
+  <view class="masthead">
+    <view class="masthead-main">
+      <text class="role-label">买家工作台</text>
+      <text class="page-title">采购准备</text>
+      <text wx:if="{{view}}" class="masthead-detail">
+        {{view.buyerName}} · {{view.displayName}}
+      </text>
+    </view>
+    <button class="refresh-button" bindtap="loadBootstrap" disabled="{{loading}}" size="mini">
+      {{loading ? '刷新中' : '刷新'}}
+    </button>
+  </view>
+
+  <view wx:if="{{loading && !view}}" class="notice card">
+    <text class="notice-title">正在读取采购资料</text>
+  </view>
+
+  <view wx:elif="{{error}}" class="notice card">
+    <text class="notice-title">采购资料加载失败</text>
+    <text class="muted">{{error}}</text>
+    <button class="retry-button" bindtap="loadBootstrap" disabled="{{loading}}">重新加载</button>
+  </view>
+
+  <block wx:elif="{{view}}">
+    <view wx:if="{{view.account}}" class="balance-card">
+      <view class="balance-title">
+        <text>可用余额</text>
+        <text class="balance-status">{{view.account.status}}</text>
+      </view>
+      <view class="balance-amount">
+        <text class="unit">¥</text>
+        <text>{{view.account.available}}</text>
+      </view>
+      <view class="balance-breakdown">
+        <view class="balance-part">
+          <text class="balance-label">总余额（元）</text>
+          <text>{{view.account.total}}</text>
+        </view>
+        <view class="balance-part">
+          <text class="balance-label">冻结金额（元）</text>
+          <text>{{view.account.reserved}}</text>
+        </view>
+      </view>
+    </view>
+    <view wx:else class="notice card">
+      <text class="notice-title">暂无资金账户</text>
+      <text class="muted">请联系课堂运营核对账户。</text>
+    </view>
+
+    <view class="section">
+      <text class="section-title">采购资质</text>
+      <view class="card detail-card">
+        <view class="detail-row">
+          <view class="row-content">
+            <text class="detail-label">买家企业</text>
+            <text class="detail-value">{{view.buyerName}}</text>
+          </view>
+          <text class="status {{view.buyerApproved ? 'status-success' : 'status-other'}}">
+            {{view.buyerStatus}}
+          </text>
+        </view>
+        <view wx:if="{{view.contract}}" class="detail-row">
+          <view class="row-content">
+            <text class="detail-label">购销合同</text>
+            <text class="detail-value">{{view.contract.id}}</text>
+            <text class="muted contract-date">到期 {{view.contract.expiresOn}}</text>
+          </view>
+          <text class="status {{view.contract.active ? 'status-success' : 'status-other'}}">
+            {{view.contract.status}}
+          </text>
+        </view>
+        <view wx:else class="detail-row">
+          <view class="row-content">
+            <text class="detail-label">购销合同</text>
+            <text class="detail-value">暂无合同</text>
+          </view>
+        </view>
+      </view>
+    </view>
+
+    <view class="section">
+      <view class="section-heading">
+        <text class="section-title">收货地</text>
+        <text class="muted">{{view.deliveryAddresses.length}} 处</text>
+      </view>
+      <view class="card detail-card">
+        <text wx:if="{{!view.deliveryAddresses.length}}" class="empty-address">暂无收货地。</text>
+        <view wx:for="{{view.deliveryAddresses}}" wx:key="id" class="detail-row">
+          <view class="row-content">
+            <text class="detail-value">{{item.name}}</text>
+            <text class="muted address-text">{{item.address}}</text>
+          </view>
+          <text class="status {{item.approved ? 'status-success' : 'status-other'}}">
+            {{item.status}}
+          </text>
+        </view>
+      </view>
+    </view>
+
+    <view class="exercise">
+      <text class="exercise-title">今天的采购任务</text>
+      <text class="muted">
+        确认采购资质和余额。课堂任务是查报价、按每车 {{view.plannedTons}} 吨下单，再核对并确认交割。
+      </text>
+    </view>
+  </block>
+</view>

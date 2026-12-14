@@ -2,6 +2,10 @@
 
 打开现成的页面，再到同一行给出的文件继续实现。课堂交易页提供表单、空表、已有资料和操作位置。新写操作与业务查询随 OpenSpec 变更一起实现。
 
+全班按 [RTE-001](http://127.0.0.1:3000/?page=routes&q=RTE-001) 从启海课堂 LNG 接收站送到太仓课堂收货站。先画出三角色流程和冻结、扣款时点，再用 OpenSpec 编写 proposal、specs、design、tasks，运行 `pnpm exec openspec validate <变更名> --strict`。
+
+每次接通一个动作，同步更新 [服务测试](../tests/server.test.js) 中对应的 404 断言和 [小程序测试](../tests/miniapp.test.js) 中涉及的待实现按钮、请求次数断言。覆盖成功、拒绝和刷新读回，保留其他检查。每个阶段用 `pnpm check` 和实际页面验收。
+
 ## 网页后台
 
 | 任务             | 要打开的页面                                                                                   | 实现文件                                                                                                           | 初始项目已提供                                                          | 你要实现和验证的结果                                                                                           |

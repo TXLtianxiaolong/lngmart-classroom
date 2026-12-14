@@ -46,7 +46,7 @@ function renderRows(body, columns, rows, emptyMessage) {
     const record = body.insertRow();
     for (const column of columns) {
       const cell = record.insertCell();
-      if (column.amount) cell.className = 'amount';
+      cell.className = columnClass(column);
       const value = row[column.key];
       if (value instanceof Node) cell.append(value);
       else cell.textContent = value ?? '—';
@@ -54,8 +54,12 @@ function renderRows(body, columns, rows, emptyMessage) {
   }
 }
 
-export function dataTable({ label, columns, rows, emptyMessage }) {
-  const panel = element('section', undefined, 'panel list-panel');
+function columnClass({ amount, className }) {
+  return [amount ? 'amount' : '', className].filter(Boolean).join(' ');
+}
+
+export function dataTable({ label, columns, rows, emptyMessage, className = '' }) {
+  const panel = element('section', undefined, 'panel list-panel ' + className);
   const scroll = element('div', undefined, 'table-scroll');
   scroll.tabIndex = 0;
   scroll.setAttribute('role', 'region');
@@ -64,7 +68,7 @@ export function dataTable({ label, columns, rows, emptyMessage }) {
   table.setAttribute('aria-label', label);
   const heading = table.createTHead().insertRow();
   for (const column of columns) {
-    const header = element('th', column.label, column.amount ? 'amount' : undefined);
+    const header = element('th', column.label, columnClass(column));
     header.scope = 'col';
     heading.append(header);
   }
@@ -97,21 +101,72 @@ export function searchControls(placeholder) {
   return { filter, input };
 }
 
-export function searchableList({ placeholder, searchValue, rows, ...settings }) {
-  const { filter, input } = searchControls(placeholder);
-  const { panel, update } = dataTable({ ...settings, rows });
-  filter.addEventListener('submit', (event) => {
-    event.preventDefault();
-    const query = input.value.trim().toLocaleLowerCase('zh-CN');
-    const matches = rows.filter((row) =>
-      searchValue(row).toLocaleLowerCase('zh-CN').includes(query),
-    );
-    update(matches, query ? '未找到匹配记录，请调整搜索条件。' : settings.emptyMessage);
-  });
-  filter.addEventListener('reset', () => update(rows));
-  return [filter, panel];
+function directorySelector({ key, label, options, all }) {
+  const wrapper = element('label', undefined, 'directory-select');
+  const select = element('select');
+  select.name = key;
+  select.add(new Option(all, ''));
+  for (const [value, title] of Object.entries(options)) select.add(new Option(title, value));
+  wrapper.append(element('span', label, 'sr-only'), select);
+  return { wrapper, select };
 }
 
+export function searchableList({
+  placeholder,
+  searchValue,
+  rows,
+  filters = [],
+  persistFilters = false,
+  ...settings
+}) {
+  const { filter, input } = searchControls(placeholder);
+  const selectors = filters.map((config) => directorySelector(config));
+  if (selectors.length) filter.classList.add('directory-filters');
+  const firstAction = filter.querySelector('button');
+  for (const { wrapper } of selectors) filter.insertBefore(wrapper, firstAction);
+
+  const { panel, update } = dataTable({ ...settings, rows });
+  const url = new URL(location.href);
+  if (persistFilters) {
+    input.value = url.searchParams.get('q') ?? '';
+    for (const { select } of selectors) {
+      select.value = url.searchParams.get(select.name) ?? '';
+      if (select.selectedIndex < 0) select.value = '';
+    }
+  }
+
+  function applyFilters() {
+    const query = input.value.trim().toLocaleLowerCase('zh-CN');
+    const active = selectors.map(({ select }) => [select.name, select.value]);
+    const matches = rows.filter(
+      (row) =>
+        searchValue(row).toLocaleLowerCase('zh-CN').includes(query) &&
+        active.every(([name, value]) => !value || row[name] === value),
+    );
+    const hasFilters = query || active.some(([, value]) => value);
+    update(matches, hasFilters ? '未找到匹配记录，请调整搜索条件。' : settings.emptyMessage);
+    if (persistFilters) {
+      for (const [name, value] of [['q', input.value.trim()], ...active]) {
+        if (value) url.searchParams.set(name, value);
+        else url.searchParams.delete(name);
+      }
+      history.replaceState(history.state, '', url);
+    }
+  }
+
+  filter.addEventListener('submit', (event) => {
+    event.preventDefault();
+    applyFilters();
+  });
+  filter.addEventListener('reset', (event) => {
+    event.preventDefault();
+    input.value = '';
+    for (const { select } of selectors) select.value = '';
+    applyFilters();
+  });
+  if (persistFilters) applyFilters();
+  return [filter, panel];
+}
 export function formField(label, control, attributes = {}) {
   const field = element('label', undefined, 'form-field');
   const labelText = element('span', label, 'field-label');

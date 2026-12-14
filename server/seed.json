@@ -1,17 +1,7 @@
 {
-  "buyer": {
-    "id": "buyer-01",
-    "name": "课堂买家 A",
-    "status": "APPROVED"
-  },
-  "seller": {
-    "id": "seller-01",
-    "name": "课堂卖家 A"
-  },
-  "ops": {
-    "id": "ops-01",
-    "name": "课堂运营"
-  },
+  "buyer": { "id": "buyer-01", "name": "课堂买家 A", "status": "APPROVED" },
+  "seller": { "id": "seller-01", "name": "课堂卖家 A" },
+  "ops": { "id": "ops-01", "name": "课堂运营" },
   "identities": [
     {
       "id": "user-buyer",
@@ -35,20 +25,6 @@
       "token": "classroom-ops"
     }
   ],
-  "sourceSite": {
-    "id": "source-01",
-    "sellerId": "seller-01",
-    "name": "课堂货源地 A",
-    "address": "课堂示例区 · 供货点 1",
-    "status": "ENABLED"
-  },
-  "deliveryAddress": {
-    "id": "address-01",
-    "buyerId": "buyer-01",
-    "name": "课堂收货地 A",
-    "address": "课堂示例区 · 收货点 1",
-    "status": "APPROVED"
-  },
   "contract": {
     "id": "contract-01",
     "buyerId": "buyer-01",
@@ -56,17 +32,240 @@
     "status": "ACTIVE",
     "expiresAt": "2099-12-31"
   },
-  "route": {
-    "id": "route-01",
-    "sourceSiteId": "source-01",
-    "deliveryAddressId": "address-01",
-    "freightFenPerTon": 20000
-  },
   "account": {
     "id": "account-01",
     "buyerId": "buyer-01",
     "status": "ACTIVE",
     "totalFen": 0,
     "reservedFen": 0
-  }
+  },
+  "sourceSites": [
+    {
+      "id": "source-01",
+      "sellerId": "seller-01",
+      "code": "SRC-JS-001",
+      "name": "启海课堂 LNG 接收站",
+      "address": "如东县 · 启海示范港区 1 号",
+      "kind": "RECEIVING_TERMINAL",
+      "province": "江苏省",
+      "city": "南通市",
+      "district": "如东县",
+      "status": "ENABLED",
+      "updatedAt": "2026-12-12T02:30:00Z",
+      "location": { "latitude": 32.423, "longitude": 121.335 }
+    },
+    {
+      "id": "source-02",
+      "sellerId": "seller-01",
+      "code": "SRC-JS-002",
+      "name": "澄港课堂 LNG 配送库",
+      "address": "张家港市 · 澄港示范物流区 2 号",
+      "kind": "DISTRIBUTION_DEPOT",
+      "province": "江苏省",
+      "city": "苏州市",
+      "district": "张家港市",
+      "status": "ENABLED",
+      "updatedAt": "2026-12-11T07:20:00Z",
+      "location": { "latitude": 31.9591, "longitude": 120.4942 }
+    },
+    {
+      "id": "source-03",
+      "sellerId": "seller-01",
+      "code": "SRC-JS-003",
+      "name": "江澜课堂液化工厂",
+      "address": "靖江市 · 江澜示范产业区 3 号",
+      "kind": "LIQUEFACTION_PLANT",
+      "province": "江苏省",
+      "city": "泰州市",
+      "district": "靖江市",
+      "status": "ENABLED",
+      "updatedAt": "2026-12-10T09:15:00Z",
+      "location": { "latitude": 32.0237, "longitude": 120.3591 }
+    },
+    {
+      "id": "source-04",
+      "sellerId": "seller-01",
+      "code": "SRC-SH-004",
+      "name": "临湾课堂 LNG 配送库",
+      "address": "浦东新区 · 临湾示范物流区 4 号",
+      "kind": "DISTRIBUTION_DEPOT",
+      "province": "上海市",
+      "city": "上海市",
+      "district": "浦东新区",
+      "status": "ENABLED",
+      "updatedAt": "2026-12-09T08:05:00Z",
+      "location": { "latitude": 30.9019, "longitude": 121.8311 }
+    },
+    {
+      "id": "source-05",
+      "sellerId": "seller-01",
+      "code": "SRC-ZJ-005",
+      "name": "北岬课堂 LNG 接收站",
+      "address": "北仑区 · 北岬示范港区 5 号",
+      "kind": "RECEIVING_TERMINAL",
+      "province": "浙江省",
+      "city": "宁波市",
+      "district": "北仑区",
+      "status": "ENABLED",
+      "updatedAt": "2026-12-08T06:50:00Z",
+      "location": { "latitude": 29.928, "longitude": 121.8361 }
+    },
+    {
+      "id": "source-06",
+      "sellerId": "seller-01",
+      "code": "SRC-ZJ-006",
+      "name": "平湖课堂 LNG 配送库",
+      "address": "平湖市 · 平湖示范物流区 6 号",
+      "kind": "DISTRIBUTION_DEPOT",
+      "province": "浙江省",
+      "city": "嘉兴市",
+      "district": "平湖市",
+      "status": "ENABLED",
+      "updatedAt": "2026-12-07T01:30:00Z",
+      "location": { "latitude": 30.7181, "longitude": 121.128 }
+    },
+    {
+      "id": "source-07",
+      "sellerId": "seller-01",
+      "code": "SRC-AH-007",
+      "name": "江畔课堂液化工厂",
+      "address": "和县 · 江畔示范产业区 7 号",
+      "kind": "LIQUEFACTION_PLANT",
+      "province": "安徽省",
+      "city": "马鞍山市",
+      "district": "和县",
+      "status": "ENABLED",
+      "updatedAt": "2026-12-06T02:10:00Z",
+      "location": { "latitude": 31.7287, "longitude": 118.3625 }
+    },
+    {
+      "id": "source-08",
+      "sellerId": "seller-01",
+      "code": "SRC-JS-008",
+      "name": "江阴课堂 LNG 配送库",
+      "address": "江阴市 · 江阴示范物流区 8 号",
+      "kind": "DISTRIBUTION_DEPOT",
+      "province": "江苏省",
+      "city": "无锡市",
+      "district": "江阴市",
+      "status": "DISABLED",
+      "updatedAt": "2026-12-05T04:15:00Z",
+      "location": { "latitude": 31.921, "longitude": 120.244 }
+    }
+  ],
+  "deliveryAddresses": [
+    {
+      "id": "address-01",
+      "buyerId": "buyer-01",
+      "code": "DST-JS-001",
+      "name": "太仓课堂收货站",
+      "address": "太仓市 · 太仓示范用气区 1 号",
+      "province": "江苏省",
+      "city": "苏州市",
+      "district": "太仓市",
+      "status": "APPROVED",
+      "updatedAt": "2026-12-12T02:15:00Z",
+      "location": { "latitude": 31.5078, "longitude": 121.145 }
+    },
+    {
+      "id": "address-02",
+      "buyerId": "buyer-01",
+      "code": "DST-JS-002",
+      "name": "锡山课堂收货站",
+      "address": "锡山区 · 锡山示范用气区 2 号",
+      "province": "江苏省",
+      "city": "无锡市",
+      "district": "锡山区",
+      "status": "APPROVED",
+      "updatedAt": "2026-12-10T01:40:00Z",
+      "location": { "latitude": 31.5998, "longitude": 120.4081 }
+    },
+    {
+      "id": "address-03",
+      "buyerId": "buyer-01",
+      "code": "DST-ZJ-003",
+      "name": "嘉善课堂收货站",
+      "address": "嘉善县 · 嘉善示范用气区 3 号",
+      "province": "浙江省",
+      "city": "嘉兴市",
+      "district": "嘉善县",
+      "status": "APPROVED",
+      "updatedAt": "2026-12-09T01:15:00Z",
+      "location": { "latitude": 30.8493, "longitude": 120.9168 }
+    }
+  ],
+  "routes": [
+    {
+      "id": "route-01",
+      "code": "RTE-001",
+      "sourceSiteId": "source-01",
+      "deliveryAddressId": "address-01",
+      "freightFenPerTon": 20000,
+      "status": "ENABLED",
+      "updatedAt": "2026-12-12T03:00:00Z"
+    },
+    {
+      "id": "route-02",
+      "code": "RTE-002",
+      "sourceSiteId": "source-02",
+      "deliveryAddressId": "address-02",
+      "freightFenPerTon": 12000,
+      "status": "ENABLED",
+      "updatedAt": "2026-12-11T08:00:00Z"
+    },
+    {
+      "id": "route-03",
+      "code": "RTE-003",
+      "sourceSiteId": "source-03",
+      "deliveryAddressId": "address-02",
+      "freightFenPerTon": 15000,
+      "status": "ENABLED",
+      "updatedAt": "2026-12-10T09:30:00Z"
+    },
+    {
+      "id": "route-04",
+      "code": "RTE-004",
+      "sourceSiteId": "source-04",
+      "deliveryAddressId": "address-03",
+      "freightFenPerTon": 16800,
+      "status": "ENABLED",
+      "updatedAt": "2026-12-09T08:30:00Z"
+    },
+    {
+      "id": "route-05",
+      "code": "RTE-005",
+      "sourceSiteId": "source-05",
+      "deliveryAddressId": "address-03",
+      "freightFenPerTon": 25000,
+      "status": "ENABLED",
+      "updatedAt": "2026-12-08T07:10:00Z"
+    },
+    {
+      "id": "route-06",
+      "code": "RTE-006",
+      "sourceSiteId": "source-06",
+      "deliveryAddressId": "address-03",
+      "freightFenPerTon": 11000,
+      "status": "ENABLED",
+      "updatedAt": "2026-12-07T02:00:00Z"
+    },
+    {
+      "id": "route-07",
+      "code": "RTE-007",
+      "sourceSiteId": "source-07",
+      "deliveryAddressId": "address-02",
+      "freightFenPerTon": 30500,
+      "status": "ENABLED",
+      "updatedAt": "2026-12-06T02:50:00Z"
+    },
+    {
+      "id": "route-08",
+      "code": "RTE-008",
+      "sourceSiteId": "source-07",
+      "deliveryAddressId": "address-03",
+      "freightFenPerTon": 31000,
+      "status": "DISABLED",
+      "updatedAt": "2026-12-05T04:40:00Z"
+    }
+  ]
 }

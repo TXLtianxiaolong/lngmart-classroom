@@ -90,7 +90,7 @@ test('buyer queries filter other companies, unapproved locations and requested r
       assert.equal(buyer.identity.role, 'buyer');
       assert.deepEqual(
         buyer.deliveryAddresses.map((address) => address.id),
-        ['address-01'],
+        ['address-01', 'address-02', 'address-03'],
       );
       assert.equal(buyer.accounts, undefined);
     });
@@ -109,7 +109,12 @@ test('known endpoints enforce the read-only contract and hide local data files',
     assert.equal(write.status, 405);
     assert.equal(write.headers.get('allow'), 'GET');
 
-    for (const path of ['/data/classroom.sqlite', '/server/seed.json', '/api/orders']) {
+    for (const path of [
+      '/data/classroom.sqlite',
+      '/server/seed.json',
+      '/node_modules/leaflet/package.json',
+      '/api/orders',
+    ]) {
       const unknown = await fetch(origin + path);
       assert.equal(unknown.status, 404, path);
       assert.equal((await unknown.json()).error.code, 'NOT_FOUND');
@@ -152,8 +157,15 @@ test('the local server serves the web entry, scripts, and shared theme', async (
       ['/', /text\/html/],
       ['/?page=sources', /text\/html/],
       ['/?page=routes', /text\/html/],
+      ['/?page=source-detail&id=source-01', /text\/html/],
+      ['/?page=route-detail&id=route-01', /text\/html/],
       ['/app.js', /javascript/],
       ['/ui.js', /javascript/],
+      ['/location-map.js', /javascript/],
+      ['/location-map.css', /text\/css/],
+      ['/vendor/leaflet.js', /javascript/],
+      ['/vendor/leaflet.css', /text\/css/],
+      ['/features/location-display.js', /javascript/],
       ['/features/sources.js', /javascript/],
       ['/features/routes.js', /javascript/],
       ['/features/seller-quotes.js', /javascript/],

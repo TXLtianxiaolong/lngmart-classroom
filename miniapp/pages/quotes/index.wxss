@@ -9,11 +9,22 @@
 }
 
 .quote-balance {
-  margin-top: var(--space-4);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
   padding: var(--space-3);
   border-radius: var(--radius-control);
   background: var(--color-success-surface);
   color: var(--color-accent);
+}
+
+.quote-buyer {
+  display: block;
+  margin-top: var(--space-1);
+  font-size: 27rpx;
+  opacity: 0.88;
 }
 
 .balance-label,
@@ -23,19 +34,21 @@
 }
 
 .balance-figure {
-  font-size: 52rpx;
+  font-size: 48rpx;
   font-weight: 700;
   line-height: 1.2;
-  margin-top: var(--space-1);
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
 
+.quote-address {
+  padding: 0 var(--space-3);
+}
+
 .address-field {
   display: flex;
-  align-items: center;
-  min-height: 136rpx;
-  padding: var(--space-2) var(--space-3);
+  align-items: flex-start;
+  padding: var(--space-3) 0;
   box-sizing: border-box;
 }
 
@@ -45,7 +58,7 @@
   border: 3rpx solid var(--color-accent);
   border-radius: 50% 50% 50% 0;
   transform: rotate(-45deg);
-  margin: 0 var(--space-3) var(--space-1) var(--space-1);
+  margin: 8rpx var(--space-3) 0 var(--space-1);
   flex-shrink: 0;
 }
 
@@ -68,16 +81,41 @@
   font-size: 26rpx;
 }
 
-.address-chevron {
-  width: 12rpx;
-  height: 12rpx;
-  margin: 0 var(--space-1) 0 var(--space-2);
-  border-right: 2rpx solid var(--color-muted);
-  border-top: 2rpx solid var(--color-muted);
-  transform: rotate(45deg);
-  flex-shrink: 0;
+.quote-address-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  border-top: 1rpx solid var(--color-border);
+  padding: var(--space-1) 0;
+}
+
+.address-change {
+  display: flex;
+  align-items: center;
+  min-height: 88rpx;
+  color: var(--color-accent);
+  font-weight: 600;
+}
+
+.quote-list-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
 }
 
 .quote-empty {
-  margin-top: var(--space-3);
+  padding: var(--space-3);
+}
+
+.quote-empty-body {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.quote-empty-body .empty-document {
+  margin: 0;
+  flex: 0 0 68rpx;
 }

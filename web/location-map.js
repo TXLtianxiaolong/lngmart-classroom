@@ -1,0 +1,217 @@
+import { element } from './ui.js';
+
+let mapAssets;
+
+function loadAsset(tag, attributes) {
+  return new Promise((resolve, reject) => {
+    const asset = Object.assign(document.createElement(tag), attributes);
+    asset.addEventListener('load', resolve, { once: true });
+    asset.addEventListener(
+      'error',
+      () => {
+        asset.remove();
+        reject(new Error('地图资源加载失败'));
+      },
+      { once: true },
+    );
+    document.head.append(asset);
+  });
+}
+
+function loadMap() {
+  mapAssets ??= Promise.all([
+    loadAsset('link', { rel: 'stylesheet', href: '/vendor/leaflet.css' }),
+    loadAsset('script', { src: '/vendor/leaflet.js' }),
+  ])
+    .then(() => window.L)
+    .catch((error) => {
+      mapAssets = undefined;
+      throw error;
+    });
+  return mapAssets;
+}
+
+function validPoint(point) {
+  return (
+    Number.isFinite(point?.latitude) &&
+    Math.abs(point.latitude) <= 90 &&
+    Number.isFinite(point.longitude) &&
+    Math.abs(point.longitude) <= 180
+  );
+}
+
+function setMapView(map, coordinates) {
+  if (coordinates.length === 1) map.setView(coordinates[0], 13);
+  else map.fitBounds(coordinates, { padding: [52, 52], maxZoom: 14 });
+}
+
+function osmLink(point) {
+  const anchor = element('a', '在 OpenStreetMap 中查看', 'text-link location-map__external');
+  const url = new URL('https://www.openstreetmap.org/');
+  url.searchParams.set('mlat', point.latitude);
+  url.searchParams.set('mlon', point.longitude);
+  url.hash = 'map=14/' + point.latitude + '/' + point.longitude;
+  anchor.href = url.href;
+  anchor.target = '_blank';
+  anchor.rel = 'noopener noreferrer';
+  anchor.setAttribute('aria-label', '在 OpenStreetMap 中查看 ' + point.name + '（新标签页）');
+  return anchor;
+}
+
+function placeMarker(L, map, point, coordinates, index, connected) {
+  const marker = L.marker(coordinates, {
+    icon: L.divIcon({
+      className: 'location-map-pin' + (connected && index === 1 ? ' is-destination' : ''),
+      html: connected ? String(index + 1) : '',
+      iconSize: [30, 30],
+      iconAnchor: [15, 15],
+    }),
+    alt: point.name,
+    title: point.name,
+  }).addTo(map);
+  const popup = element('div', undefined, 'location-map-popup');
+  popup.append(
+    element('strong', point.name),
+    element('span', point.latitude.toFixed(6) + ', ' + point.longitude.toFixed(6)),
+  );
+  marker.bindPopup(popup);
+}
+
+function loadTiles(L, map, showStatus) {
+  const tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19,
+    attribution:
+      '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+  });
+  let loaded = false;
+  let failed = false;
+  tiles.on('loading', () => {
+    loaded = false;
+    failed = false;
+    showStatus('');
+  });
+  tiles.on('tileload', () => {
+    loaded = true;
+  });
+  tiles.on('tileerror', () => {
+    failed = true;
+  });
+  tiles.on('load', () => {
+    if (failed) {
+      const hasTiles = loaded || tiles.getContainer()?.querySelector('img.leaflet-tile-loaded');
+      const message = hasTiles ? '部分底图暂时无法加载。' : '底图暂时无法加载，仍可查看位置标记。';
+      showStatus(message, () => {
+        tiles.remove();
+        loadTiles(L, map, showStatus);
+      });
+    }
+  });
+  tiles.addTo(map);
+}
+
+export function locationMap({ points, connect = false, signal }) {
+  const section = element('div', undefined, 'location-map');
+  const places = points.filter(validPoint);
+  if (!places.length) {
+    section.append(
+      element('p', '这条记录未录入有效坐标，已登记的地址仍可在详情中查看。', 'location-map__empty'),
+    );
+    return section;
+  }
+
+  const connected = connect && places.length === 2;
+  const canvas = element('div', undefined, 'location-map__canvas');
+  canvas.setAttribute('role', 'region');
+  canvas.setAttribute('aria-label', connected ? '配送起点和终点地图' : '地点地图');
+  const feedback = element('div', undefined, 'location-map__feedback');
+  const message = element('span');
+  message.setAttribute('role', 'status');
+  const retry = element('button', '重试地图', 'button compact');
+  retry.type = 'button';
+  feedback.append(message, retry);
+  const footer = element('div', undefined, 'location-map__footer');
+  const reset = element('button', connected ? '定位两端' : '定位标记', 'button compact');
+  reset.type = 'button';
+  reset.hidden = true;
+  footer.append(reset);
+  if (connected) {
+    const legend = element('ul', undefined, 'location-map__legend');
+    for (const [number, label] of [
+      ['1', '货源地'],
+      ['2', '收货地'],
+    ]) {
+      const item = element('li');
+      item.append(element('span', number, 'location-map__key'), document.createTextNode(label));
+      legend.append(item);
+    }
+    footer.append(legend);
+  } else {
+    footer.append(osmLink(places[0]));
+  }
+  section.append(canvas, feedback, footer);
+
+  function showStatus(label, action) {
+    message.textContent = label;
+    retry.hidden = !action;
+    retry.onclick = action ?? null;
+    feedback.hidden = !label;
+  }
+
+  async function mount() {
+    showStatus('正在加载地图…');
+    let L;
+    try {
+      L = await loadMap();
+    } catch {
+      if (section.isConnected && !signal?.aborted) showStatus('地图组件无法加载。', mount);
+      return;
+    }
+    if (!section.isConnected || signal?.aborted) return;
+
+    const coordinates = places.map((point) => [point.latitude, point.longitude]);
+    const map = L.map(canvas, { scrollWheelZoom: false, maxZoom: 19, zoomControl: false });
+    map.attributionControl.setPrefix(false);
+    L.control
+      .zoom({
+        zoomInTitle: '放大地图',
+        zoomOutTitle: '缩小地图',
+      })
+      .addTo(map);
+    setMapView(map, coordinates);
+    if (connected) {
+      L.polyline(coordinates, {
+        color: '#0b604f',
+        weight: 3,
+        dashArray: '7 7',
+        interactive: false,
+      }).addTo(map);
+    }
+    places.forEach((point, index) =>
+      placeMarker(L, map, point, coordinates[index], index, connected),
+    );
+    reset.hidden = false;
+    reset.addEventListener('click', () => setMapView(map, coordinates));
+    showStatus('');
+    loadTiles(L, map, showStatus);
+
+    const size = new ResizeObserver(() => map.invalidateSize({ pan: false }));
+    size.observe(canvas);
+    const removal = new MutationObserver(() => {
+      if (!section.isConnected) dispose();
+    });
+    function dispose() {
+      size.disconnect();
+      removal.disconnect();
+      signal?.removeEventListener('abort', dispose);
+      map.remove();
+    }
+    if (signal) signal.addEventListener('abort', dispose, { once: true });
+    else removal.observe(document.body, { childList: true, subtree: true });
+  }
+
+  showStatus('正在加载地图…');
+  requestAnimationFrame(() => {
+    if (section.isConnected) mount();
+  });
+  return section;
+}

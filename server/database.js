@@ -3,13 +3,11 @@ import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 
+import { addLocationDirectories } from './migrations/002-location-directories.js';
+
 const defaultDbPath = fileURLToPath(new URL('../data/classroom.sqlite', import.meta.url));
 
-function insertSeed(db) {
-  const seed = JSON.parse(readFileSync(new URL('./seed.json', import.meta.url), 'utf8'));
-  const { buyer, seller, ops, identities, sourceSite, deliveryAddress, contract, route, account } =
-    seed;
-
+function insertFoundationSeed(db, { buyer, seller, ops, identities, contract, account }) {
   db.prepare('INSERT INTO buyers (id, name, status) VALUES (?, ?, ?)').run(
     buyer.id,
     buyer.name,
@@ -33,33 +31,9 @@ function insertSeed(db) {
 
   db.prepare(
     `
-    INSERT INTO source_sites (id, seller_id, name, address, status) VALUES (?, ?, ?, ?, ?)
-  `,
-  ).run(sourceSite.id, sourceSite.sellerId, sourceSite.name, sourceSite.address, sourceSite.status);
-
-  db.prepare(
-    `
-    INSERT INTO delivery_addresses (id, buyer_id, name, address, status) VALUES (?, ?, ?, ?, ?)
-  `,
-  ).run(
-    deliveryAddress.id,
-    deliveryAddress.buyerId,
-    deliveryAddress.name,
-    deliveryAddress.address,
-    deliveryAddress.status,
-  );
-
-  db.prepare(
-    `
     INSERT INTO contracts (id, buyer_id, seller_id, status, expires_at) VALUES (?, ?, ?, ?, ?)
   `,
   ).run(contract.id, contract.buyerId, contract.sellerId, contract.status, contract.expiresAt);
-
-  db.prepare(
-    `
-    INSERT INTO routes (id, source_site_id, delivery_address_id, freight_fen_per_ton) VALUES (?, ?, ?, ?)
-  `,
-  ).run(route.id, route.sourceSiteId, route.deliveryAddressId, route.freightFenPerTon);
 
   db.prepare(
     `
@@ -71,11 +45,16 @@ function insertSeed(db) {
 function initializeDatabase(db) {
   db.exec('BEGIN IMMEDIATE');
   try {
-    // Mark the initial seed in the same transaction so a restart preserves student data.
-    if (db.prepare('PRAGMA user_version').get().user_version === 0) {
-      db.exec(readFileSync(new URL('./schema.sql', import.meta.url), 'utf8'));
-      insertSeed(db);
-      db.exec('PRAGMA user_version = 1');
+    const { user_version: version } = db.prepare('PRAGMA user_version').get();
+    if (version < 2) {
+      const seed = JSON.parse(readFileSync(new URL('./seed.json', import.meta.url), 'utf8'));
+      if (version === 0) {
+        db.exec(readFileSync(new URL('./schema.sql', import.meta.url), 'utf8'));
+        insertFoundationSeed(db, seed);
+      }
+      // Keep the schema changes, fixture enrichment and version marker in one transaction.
+      addLocationDirectories(db, seed, { fresh: version === 0 });
+      db.exec('PRAGMA user_version = 2');
     }
     db.exec('COMMIT');
   } catch (error) {

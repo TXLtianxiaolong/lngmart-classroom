@@ -6,6 +6,40 @@ const accountQuery = `
     JOIN buyers b ON b.id = a.buyer_id
 `;
 
+function point(latitude, longitude) {
+  if (
+    !Number.isFinite(latitude) ||
+    !Number.isFinite(longitude) ||
+    Math.abs(latitude) > 90 ||
+    Math.abs(longitude) > 180
+  ) {
+    return null;
+  }
+  return { latitude, longitude };
+}
+
+function deliveryAddressView({ latitude, longitude, wechatLatitude, wechatLongitude, ...address }) {
+  return {
+    ...address,
+    location: point(latitude, longitude),
+    wechatLocation: point(wechatLatitude, wechatLongitude),
+  };
+}
+
+function straightDistanceKm(start, end) {
+  if (!start || !end) return null;
+  const radians = (degrees) => (degrees * Math.PI) / 180;
+  const latitudeDifference = radians(end.latitude - start.latitude);
+  const longitudeDifference = radians(end.longitude - start.longitude);
+  const haversine =
+    Math.sin(latitudeDifference / 2) ** 2 +
+    Math.cos(radians(start.latitude)) *
+      Math.cos(radians(end.latitude)) *
+      Math.sin(longitudeDifference / 2) ** 2;
+  const distance = 2 * 6371 * Math.asin(Math.min(1, Math.sqrt(haversine)));
+  return Math.round(distance * 10) / 10;
+}
+
 function findIdentity(db, authorization = '') {
   const token = /^Bearer[ \t]+([^ \t]+)$/i.exec(authorization)?.[1];
   if (!token) return undefined;
@@ -39,38 +73,83 @@ function readBuyer(db, buyerId) {
     deliveryAddresses: db
       .prepare(
         `
-      SELECT id, name, address, status FROM delivery_addresses
+      SELECT id, code, name, address, status, province, city, district, updated_at AS updatedAt,
+             latitude, longitude, wechat_latitude AS wechatLatitude,
+             wechat_longitude AS wechatLongitude
+        FROM delivery_addresses
        WHERE buyer_id = ? AND status = 'APPROVED' ORDER BY id
     `,
       )
-      .all(buyerId),
+      .all(buyerId)
+      .map(deliveryAddressView),
     account: db.prepare(`${accountQuery} WHERE a.buyer_id = ?`).get(buyerId) ?? null,
   };
 }
 
 function readSeller(db, sellerId) {
-  return {
-    sourceSites: db
-      .prepare(
-        `
-      SELECT id, name, address, status FROM source_sites
-       WHERE seller_id = ? AND status = 'ENABLED' ORDER BY id
+  const sourceDirectory = db
+    .prepare(
+      `
+      SELECT id, code, name, address, status, kind, province, city, district, updated_at AS updatedAt,
+             latitude, longitude
+        FROM source_sites
+       WHERE seller_id = ? ORDER BY id
     `,
-      )
-      .all(sellerId),
-    routes: db
-      .prepare(
-        `
-      SELECT r.id, s.id AS sourceSiteId, s.name AS sourceSiteName,
-             a.id AS deliveryAddressId, a.name AS deliveryAddressName,
-             r.freight_fen_per_ton AS freightFenPerTon
+    )
+    .all(sellerId)
+    .map(({ latitude, longitude, ...site }) => ({ ...site, location: point(latitude, longitude) }));
+  const sourceById = new Map(sourceDirectory.map((site) => [site.id, site]));
+  const routeDirectory = db
+    .prepare(
+      `
+      SELECT r.id AS routeId, r.code AS routeCode, r.status AS routeStatus,
+             r.updated_at AS routeUpdatedAt, r.source_site_id AS sourceSiteId,
+             r.freight_fen_per_ton AS freightFenPerTon,
+             a.id, a.code, a.name, a.address, a.status, a.province, a.city, a.district,
+             a.updated_at AS updatedAt, a.latitude, a.longitude,
+             a.wechat_latitude AS wechatLatitude, a.wechat_longitude AS wechatLongitude
         FROM routes r
         JOIN source_sites s ON s.id = r.source_site_id
         JOIN delivery_addresses a ON a.id = r.delivery_address_id
-       WHERE s.seller_id = ? AND s.status = 'ENABLED' AND a.status = 'APPROVED' ORDER BY r.id
+       WHERE s.seller_id = ? AND a.status = 'APPROVED' ORDER BY r.id
     `,
-      )
-      .all(sellerId),
+    )
+    .all(sellerId)
+    .map(
+      ({
+        routeId,
+        routeCode,
+        routeStatus,
+        routeUpdatedAt,
+        sourceSiteId,
+        freightFenPerTon,
+        ...address
+      }) => {
+        const sourceSite = sourceById.get(sourceSiteId);
+        const deliveryAddress = deliveryAddressView(address);
+        return {
+          id: routeId,
+          code: routeCode,
+          sourceSiteId,
+          sourceSiteName: sourceSite.name,
+          deliveryAddressId: deliveryAddress.id,
+          deliveryAddressName: deliveryAddress.name,
+          freightFenPerTon,
+          status: routeStatus,
+          updatedAt: routeUpdatedAt,
+          sourceSite,
+          deliveryAddress,
+          straightDistanceKm: straightDistanceKm(sourceSite.location, deliveryAddress.location),
+        };
+      },
+    );
+  return {
+    sourceSites: sourceDirectory.filter((site) => site.status === 'ENABLED'),
+    routes: routeDirectory.filter(
+      (route) => route.status === 'ENABLED' && route.sourceSite.status === 'ENABLED',
+    ),
+    sourceDirectory,
+    routeDirectory,
   };
 }
 
@@ -91,7 +170,7 @@ function readOps(db) {
   };
 }
 
-export function readBootstrap(db, authorization) {
+function readWorkspace(db, authorization) {
   const identity = findIdentity(db, authorization);
   if (!identity) return undefined;
 
@@ -99,4 +178,16 @@ export function readBootstrap(db, authorization) {
   if (identity.role === 'buyer') return { ...common, ...readBuyer(db, identity.subjectId) };
   if (identity.role === 'seller') return { ...common, ...readSeller(db, identity.subjectId) };
   return { ...common, ...readOps(db) };
+}
+
+export function readBootstrap(db, authorization) {
+  db.exec('BEGIN');
+  try {
+    const workspace = readWorkspace(db, authorization);
+    db.exec('COMMIT');
+    return workspace;
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
 }

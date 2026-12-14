@@ -86,15 +86,25 @@
       </view>
       <view class="card detail-card">
         <text wx:if="{{!view.deliveryAddresses.length}}" class="empty-address">暂无收货地。</text>
-        <view wx:for="{{view.deliveryAddresses}}" wx:key="id" class="detail-row">
+        <button
+          wx:for="{{view.deliveryAddresses}}"
+          wx:key="id"
+          data-id="{{item.id}}"
+          aria-label="查看{{item.name}}详情"
+          class="detail-row address-link"
+          bindtap="openAddressDetail"
+        >
           <view class="row-content">
             <text class="detail-value">{{item.name}}</text>
             <text class="muted address-text">{{item.address}}</text>
           </view>
-          <text class="status {{item.approved ? 'status-success' : 'status-other'}}">
-            {{item.status}}
-          </text>
-        </view>
+          <view class="address-link-meta">
+            <text class="status {{item.approved ? 'status-success' : 'status-other'}}">
+              {{item.status}}
+            </text>
+            <text class="address-link-detail">查看详情</text>
+          </view>
+        </button>
       </view>
     </view>
 

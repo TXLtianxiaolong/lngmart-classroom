@@ -1,20 +1,101 @@
-import { formatYuan, searchableList } from '../ui.js';
+import { element, searchableList } from '../ui.js';
+import {
+  coordinateFields,
+  dateLabel,
+  detailLayout,
+  detailUnavailable,
+  directoryLink,
+  directoryStatuses,
+  distanceLabel,
+  infoCard,
+  locationBadge,
+  mapCard,
+  mapPoint,
+  moneyLabel,
+  regionLabel,
+} from './location-display.js';
 
-export function showRoutes({ routes }) {
+function routeEndpoints(route) {
+  const endpoints = element('span', undefined, 'route-endpoints');
+  for (const [label, name] of [
+    ['起点', route.sourceSiteName],
+    ['终点', route.deliveryAddressName],
+  ]) {
+    const row = element('span', undefined, 'route-endpoint');
+    row.append(element('small', label), element('strong', name));
+    endpoints.append(row);
+  }
+  return endpoints;
+}
+
+export function showRoutes({ routeDirectory }) {
   return searchableList({
     label: '配送线路列表',
+    className: 'directory-panel route-directory',
+    persistFilters: true,
     columns: [
-      { key: 'sourceSiteName', label: '货源地' },
-      { key: 'deliveryAddressName', label: '收货地' },
+      { key: 'code', label: '线路编码', className: 'code-column' },
+      { key: 'endpoints', label: '货源地 / 收货地' },
+      { key: 'region', label: '收货区域' },
+      { key: 'distance', label: '直线距离', amount: true },
       { key: 'freight', label: '运费（元/吨）', amount: true },
+      { key: 'state', label: '状态' },
+      { key: 'updated', label: '最近更新', className: 'date-column' },
+      { key: 'action', label: '操作', className: 'action-column' },
     ],
-    rows: routes.map((route) => ({
+    rows: routeDirectory.map((route) => ({
       ...route,
-      freight: formatYuan(route.freightFenPerTon),
+      endpoints: routeEndpoints(route),
+      region: regionLabel(route.deliveryAddress),
+      distance: distanceLabel(route.straightDistanceKm),
+      freight: moneyLabel(route.freightFenPerTon),
+      state: locationBadge(route.status),
+      updated: dateLabel(route.updatedAt),
+      action: directoryLink('route-detail', route.id, '查看详情', '查看线路' + route.code),
     })),
-    placeholder: '搜索货源地或收货地',
-    searchValue: ({ sourceSiteName, deliveryAddressName }) =>
-      sourceSiteName + ' ' + deliveryAddressName,
-    emptyMessage: '当前卖家暂无可用配送线路。',
+    placeholder: '搜索线路编码、货源地或收货地',
+    searchValue: ({ code, sourceSiteName, deliveryAddressName, region }) =>
+      [code, sourceSiteName, deliveryAddressName, region].join(' '),
+    filters: [{ key: 'status', label: '启用状态', options: directoryStatuses, all: '全部状态' }],
+    emptyMessage: '当前卖家暂无配送线路。',
   });
+}
+
+function endpointCard(label, place, name, point, linkId) {
+  const title = label + ' · ' + (name ?? '未记录');
+  const card = infoCard(title, [
+    ['所在区域', regionLabel(place)],
+    ['详细地址', place?.address],
+    ...coordinateFields(point),
+  ]);
+  if (linkId) card.append(directoryLink('source-detail', linkId, '查看货源地详情'));
+  return card;
+}
+
+export function showRouteDetail(route, signal) {
+  if (!route) return detailUnavailable('配送线路');
+  const source = mapPoint(route.sourceSite, route.sourceSiteName);
+  const destination = mapPoint(route.deliveryAddress, route.deliveryAddressName);
+  const connect = Boolean(source && destination);
+  const freight = moneyLabel(route.freightFenPerTon);
+
+  return detailLayout(
+    mapCard({
+      title: '配送线路地图',
+      points: [source, destination],
+      connect,
+      signal,
+      note: connect
+        ? '地图连接装卸两端，图中连线和里程均按直线表达。'
+        : '有端点缺少坐标，暂不可显示完整连线。',
+    }),
+    infoCard('线路资料', [
+      ['线路编码', route.code],
+      ['运费（元/吨）', freight],
+      ['直线距离', distanceLabel(route.straightDistanceKm)],
+      ['最近更新', dateLabel(route.updatedAt)],
+    ]),
+    endpointCard('起点', route.sourceSite, route.sourceSiteName, source, route.sourceSiteId),
+    endpointCard('终点', route.deliveryAddress, route.deliveryAddressName, destination),
+  );
 }

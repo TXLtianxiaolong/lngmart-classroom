@@ -1,10 +1,11 @@
-import { showSources } from './features/sources.js';
-import { showRoutes } from './features/routes.js';
+import { showSourceDetail, showSources } from './features/sources.js';
+import { showRouteDetail, showRoutes } from './features/routes.js';
 import { showSellerQuotes } from './features/seller-quotes.js';
 import { showSellerOrders } from './features/seller-orders.js';
 import { showOpsDeposits } from './features/ops-deposits.js';
 import { showOpsAccounts } from './features/ops-accounts.js';
 import { showOpsLedger } from './features/ops-ledger.js';
+import { directoryLink, locationBadge } from './features/location-display.js';
 import { element } from './ui.js';
 
 const workspaces = {
@@ -31,14 +32,30 @@ const pages = {
   sources: {
     role: 'seller',
     title: '货源地',
-    summary: '查看当前卖家可用于报价和配送的货源地。',
+    summary: '查看当前卖家的货源地档案、所属区域和启用状态。',
     render: showSources,
   },
   routes: {
     role: 'seller',
     title: '配送线路',
-    summary: '核对货源地至收货地的线路和每吨运费。',
+    summary: '查看配送两端、直线距离和每吨运费。',
     render: showRoutes,
+  },
+  'source-detail': {
+    role: 'seller',
+    parent: 'sources',
+    directory: 'sourceDirectory',
+    title: '货源地详情',
+    recordTitle: (site) => site.name,
+    render: (data, options, site) => showSourceDetail(site, data.routeDirectory, options.signal),
+  },
+  'route-detail': {
+    role: 'seller',
+    parent: 'routes',
+    directory: 'routeDirectory',
+    title: '配送线路详情',
+    recordTitle: (route) => route.sourceSiteName + ' → ' + route.deliveryAddressName,
+    render: (_data, options, route) => showRouteDetail(route, options.signal),
   },
   'seller-quotes': {
     role: 'seller',
@@ -72,10 +89,16 @@ const pages = {
   },
 };
 
-const requestedPage = new URLSearchParams(location.search).get('page');
+const params = new URLSearchParams(location.search);
+const requestedPage = params.get('page');
+const requestedId = params.get('id');
 const pageKey = Object.hasOwn(pages, requestedPage) ? requestedPage : workspaces.ops.entry;
 const page = pages[pageKey];
 const workspace = workspaces[page.role];
+const navigationPage = page.parent ?? pageKey;
+const pageHeading = document.getElementById('page-title');
+const pageMeta = document.getElementById('page-meta');
+const breadcrumbTitle = element('strong', page.title);
 const statusPanel = document.getElementById('status-panel');
 const statusMessage = document.getElementById('status');
 const retry = document.getElementById('retry');
@@ -86,7 +109,9 @@ let requestController;
 
 function pageLink(key, label, active) {
   const link = element('a', label);
-  link.href = '/?page=' + key;
+  const search = new URLSearchParams({ page: key });
+  if (key === pageKey && page.parent && requestedId) search.set('id', requestedId);
+  link.href = '/?' + search;
   if (active) link.setAttribute('aria-current', 'page');
   return link;
 }
@@ -101,7 +126,7 @@ function showNavigation() {
     const list = element('ul');
     for (const key of section.pages) {
       const item = element('li');
-      const link = pageLink(key, pages[key].title, key === pageKey);
+      const link = pageLink(key, pages[key].title, key === navigationPage);
       link.prepend(element('span', undefined, 'menu-icon'));
       link.firstChild.setAttribute('aria-hidden', 'true');
       item.append(link);
@@ -110,10 +135,16 @@ function showNavigation() {
     group.append(title, list);
     menu.append(group);
 
-    if (section.pages.includes(pageKey)) {
+    if (section.pages.includes(navigationPage)) {
       const separator = element('span', '/', 'breadcrumb-separator');
       separator.setAttribute('aria-hidden', 'true');
-      breadcrumbs.append(element('span', section.title), separator, element('strong', page.title));
+      breadcrumbs.append(element('span', section.title), separator);
+      if (page.parent) {
+        const parentLink = directoryLink(page.parent, null, pages[page.parent].title);
+        parentLink.href = parentListUrl();
+        breadcrumbs.append(parentLink, separator.cloneNode(true));
+      }
+      breadcrumbs.append(breadcrumbTitle);
     }
   }
 
@@ -123,11 +154,44 @@ function showNavigation() {
       pageLink(role === page.role ? pageKey : target.entry, target.title, role === page.role),
     );
   }
-  document.getElementById('page-title').textContent = page.title;
   const summary = document.getElementById('page-summary');
-  summary.textContent = page.summary;
-  summary.hidden = false;
-  document.title = page.title + ' · ' + workspace.title + ' · LNGMart 课堂';
+  if (page.summary) {
+    summary.textContent = page.summary;
+    summary.hidden = false;
+  }
+  if (page.parent) {
+    const back = document.getElementById('page-back');
+    back.href = parentListUrl();
+    back.hidden = false;
+  }
+  setRecordHeading();
+}
+
+function parentListUrl() {
+  if (document.referrer) {
+    const previous = new URL(document.referrer);
+    if (
+      previous.origin === location.origin &&
+      previous.pathname === '/' &&
+      previous.searchParams.get('page') === page.parent
+    ) {
+      return previous.pathname + previous.search;
+    }
+  }
+  return '/?page=' + page.parent;
+}
+
+function setRecordHeading(record) {
+  const title = record ? page.recordTitle(record) : page.title;
+  pageHeading.textContent = title;
+  breadcrumbTitle.textContent = title;
+  document.title = title + ' · ' + workspace.title + ' · LNGMart';
+  pageMeta.hidden = !record;
+  pageMeta.replaceChildren();
+  if (record) {
+    pageMeta.append(locationBadge(record.status));
+    if (record.code) pageMeta.append(element('code', record.code));
+  }
 }
 
 function showStatus(kind, message) {
@@ -142,6 +206,7 @@ async function loadPage() {
   const request = new AbortController();
   requestController = request;
   identity.hidden = true;
+  setRecordHeading();
   content.hidden = true;
   content.replaceChildren();
   content.setAttribute('aria-busy', 'true');
@@ -159,8 +224,12 @@ async function loadPage() {
     if (data?.identity?.role !== page.role)
       throw new Error('课堂服务返回的身份与当前工作台不一致。');
 
-    const blocks = await page.render(data, requestOptions);
+    const record = page.directory
+      ? data[page.directory].find(({ id }) => id === requestedId)
+      : null;
+    const blocks = await page.render(data, requestOptions, record);
     if (request.signal.aborted) return;
+    setRecordHeading(record);
     identity.textContent = data.identity.displayName + ' · ' + data.identity.subjectName;
     identity.hidden = false;
     content.append(...blocks);

@@ -85,6 +85,20 @@ button::after {
   background: var(--color-border);
 }
 
+.secondary-action {
+  min-height: 88rpx;
+  width: auto;
+  margin: 0;
+  padding: 0 var(--space-3);
+  border: 1rpx solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  color: var(--color-accent);
+  font-size: 27rpx;
+  font-weight: 600;
+  line-height: 86rpx;
+}
+
 .primary-action.action-inline {
   width: 100%;
   max-width: 462rpx;

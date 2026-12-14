@@ -8,17 +8,17 @@
     <title>LNGMart 课堂工作台</title>
     <link rel="stylesheet" href="/tokens.css" />
     <link rel="stylesheet" href="/styles.css" />
+    <link rel="stylesheet" href="/location-map.css" />
     <script type="module" src="/app.js"></script>
   </head>
   <body>
     <a class="skip-link" href="#main-content">跳至主要内容</a>
-    <header class="masthead">
-      <span class="wordmark"><strong>LNGMart</strong> 课堂</span>
-      <span class="workspace-label" id="workspace-label"></span>
-    </header>
-
     <div class="workspace">
       <aside class="sidebar">
+        <header class="masthead">
+          <span class="wordmark"><strong>LNGMart</strong></span>
+          <span class="workspace-label" id="workspace-label"></span>
+        </header>
         <nav id="workspace-menu" aria-label="工作台菜单"></nav>
       </aside>
 
@@ -33,7 +33,11 @@
 
         <main id="main-content" class="page" tabindex="-1">
           <div class="page-heading">
-            <h1 id="page-title">课堂工作台</h1>
+            <div class="page-heading-main">
+              <a id="page-back" class="button back-button" hidden>返回列表</a>
+              <h1 id="page-title">课堂工作台</h1>
+              <div id="page-meta" class="page-meta" hidden></div>
+            </div>
             <p id="page-summary" hidden></p>
           </div>
           <div class="status-panel" id="status-panel">

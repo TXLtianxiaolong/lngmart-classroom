@@ -1,5 +1,6 @@
 <view class="quote-hero">
   <text class="screen-title">采购报价</text>
+  <text wx:if="{{view}}" class="quote-buyer">{{view.buyerName}}</text>
   <view wx:if="{{view.account}}" class="quote-balance">
     <text class="balance-label">可用余额</text>
     <text class="balance-figure">¥{{view.account.available}}</text>
@@ -18,38 +19,56 @@
   </view>
 
   <block wx:elif="{{view}}">
-    <picker
-      wx:if="{{view.deliveryAddresses.length}}"
-      range="{{view.deliveryAddresses}}"
-      range-key="name"
-      value="{{deliveryAddressIndex}}"
-      bindchange="onDeliveryAddressChange"
-      aria-label="选择收货地"
-    >
-      <view class="surface address-field">
+    <view wx:if="{{view.deliveryAddresses.length}}" class="surface quote-address">
+      <view class="address-field">
         <view class="address-pin"></view>
         <view class="address-content">
           <text class="screen-muted address-label">收货地</text>
           <text class="record-value">{{view.deliveryAddresses[deliveryAddressIndex].name}}</text>
+          <text class="record-description">
+            {{view.deliveryAddresses[deliveryAddressIndex].address}}
+          </text>
         </view>
-        <view class="address-chevron"></view>
       </view>
-    </picker>
+      <view class="quote-address-actions">
+        <picker
+          wx:if="{{view.deliveryAddresses.length > 1}}"
+          range="{{view.deliveryAddresses}}"
+          range-key="name"
+          value="{{deliveryAddressIndex}}"
+          bindchange="onDeliveryAddressChange"
+          aria-label="切换收货地"
+        >
+          <text class="address-change">切换收货地</text>
+        </picker>
+        <button class="secondary-action" bindtap="openAddressDetail">查看详情</button>
+      </view>
+    </view>
     <view wx:else class="surface status-panel">
       <text class="status-panel-title">暂无已审核收货地</text>
       <text class="screen-muted">请到资料页核对收货地。</text>
     </view>
 
-    <!-- 接线后在这里渲染 loadQuotes 返回的报价。 -->
-    <view wx:if="{{!quotes.length}}" class="empty-state quote-empty">
-      <view class="empty-document" aria-hidden="true">
-        <view></view>
-        <view></view>
-        <view></view>
+    <view class="screen-section">
+      <view class="quote-list-heading">
+        <text class="screen-section-title">货源报价</text>
+        <text class="screen-muted">{{quotes.length}} 条</text>
       </view>
-      <text class="empty-title">暂无报价</text>
-      <text class="screen-muted">等待卖家发布课堂报价。</text>
-      <button class="primary-action action-inline" bindtap="openOrderForm">查看下单表单</button>
+      <!-- 接线后在这里渲染 loadQuotes 返回的报价。 -->
+      <view wx:if="{{!quotes.length}}" class="surface quote-empty">
+        <view class="quote-empty-body">
+          <view class="empty-document" aria-hidden="true">
+            <view></view>
+            <view></view>
+            <view></view>
+          </view>
+          <view>
+            <text class="empty-title">暂无报价</text>
+            <text class="screen-muted">等待卖家发布课堂报价。</text>
+          </view>
+        </view>
+        <button class="primary-action" bindtap="openOrderForm">查看下单表单</button>
+      </view>
     </view>
   </block>
 </view>

@@ -1,4 +1,5 @@
 const { readBuyerBootstrap } = require('../../services/buyer-bootstrap');
+const { addressDetailUrl } = require('../../services/delivery-address');
 
 Page({
   data: {
@@ -41,6 +42,11 @@ Page({
     const index = Number(event.detail.value);
     if (!Number.isInteger(index) || !this.data.view?.deliveryAddresses[index]) return;
     this.setData({ deliveryAddressIndex: index });
+  },
+
+  openAddressDetail() {
+    const address = this.data.view?.deliveryAddresses[this.data.deliveryAddressIndex];
+    if (address?.approved) wx.navigateTo({ url: addressDetailUrl(address.id) });
   },
 
   openOrderForm() {

@@ -4,7 +4,8 @@
     "pages/orders/index",
     "pages/index/index",
     "pages/order-create/index",
-    "pages/order-detail/index"
+    "pages/order-detail/index",
+    "pages/address-detail/index"
   ],
   "window": {
     "navigationBarTitleText": "LNGMart 课堂版",

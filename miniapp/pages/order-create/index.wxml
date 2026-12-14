@@ -16,26 +16,30 @@
     <view class="screen-section">
       <text class="screen-section-title">配送信息</text>
       <view class="surface">
-        <picker
-          wx:if="{{view.deliveryAddresses.length}}"
-          range="{{view.deliveryAddresses}}"
-          range-key="name"
-          value="{{deliveryAddressIndex}}"
-          bindchange="onDeliveryAddressChange"
-          aria-label="选择收货地"
-        >
-          <view class="record-row">
-            <view>
-              <text class="record-value">收货地</text>
+        <block wx:if="{{view.deliveryAddresses.length}}">
+          <view class="record-row order-address-row">
+            <view class="order-address-text">
+              <text class="screen-muted">收货地</text>
+              <text class="order-address-name">
+                {{view.deliveryAddresses[deliveryAddressIndex].name}}
+              </text>
               <text class="record-description">
                 {{view.deliveryAddresses[deliveryAddressIndex].address}}
               </text>
             </view>
-            <text class="record-value">
-              {{view.deliveryAddresses[deliveryAddressIndex].name}} ›
-            </text>
+            <button class="secondary-action" bindtap="openAddressDetail">查看详情</button>
           </view>
-        </picker>
+          <picker
+            wx:if="{{view.deliveryAddresses.length > 1}}"
+            range="{{view.deliveryAddresses}}"
+            range-key="name"
+            value="{{deliveryAddressIndex}}"
+            bindchange="onDeliveryAddressChange"
+            aria-label="切换收货地"
+          >
+            <text class="change-address">切换收货地</text>
+          </picker>
+        </block>
         <view wx:else class="record-row">
           <text>收货地</text>
           <text class="record-value">暂无已审核收货地</text>

@@ -7,11 +7,19 @@ import { readBootstrap } from './bootstrap.js';
 import { openClassroomDatabase } from './database.js';
 
 const index = { file: 'index.html', type: 'text/html; charset=utf-8' };
+const buyerIndex = { file: 'buyer/index.html', type: 'text/html; charset=utf-8' };
 const staticFiles = new Map([
+  ['/buyer', buyerIndex],
+  ['/buyer/', buyerIndex],
+  ['/buyer/index.html', buyerIndex],
+  ['/buyer/styles.css', { file: 'buyer/styles.css', type: 'text/css; charset=utf-8' }],
   ['/', index],
   ['/index.html', index],
   ['/tokens.css', { file: 'tokens.css', type: 'text/css; charset=utf-8' }],
   ['/styles.css', { file: 'styles.css', type: 'text/css; charset=utf-8' }],
+  ['/directory.css', { file: 'directory.css', type: 'text/css; charset=utf-8' }],
+  ['/assets/brand.svg', { file: 'brand.svg', type: 'image/svg+xml' }],
+  ['/assets/terminal.png', { file: 'assets/terminal.png', type: 'image/png' }],
   ['/location-map.css', { file: 'location-map.css', type: 'text/css; charset=utf-8' }],
   [
     '/vendor/leaflet.css',
@@ -29,16 +37,15 @@ const staticFiles = new Map([
   ],
   ...[
     'app.js',
+    'buyer/app.js',
+    'buyer/profile.js',
+    'icons.js',
     'ui.js',
     'location-map.js',
     'features/location-display.js',
     'features/sources.js',
     'features/routes.js',
-    'features/seller-quotes.js',
-    'features/seller-orders.js',
-    'features/ops-deposits.js',
     'features/ops-accounts.js',
-    'features/ops-ledger.js',
   ].map((file) => ['/' + file, { file, type: 'text/javascript; charset=utf-8' }]),
 ]);
 

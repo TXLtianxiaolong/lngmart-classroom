@@ -1,3 +1,4 @@
+import { icon } from '../icons.js';
 import { locationMap } from '../location-map.js';
 import { element, formatYuan, stateBadge } from '../ui.js';
 
@@ -53,14 +54,31 @@ export function directoryLink(page, id, label, ariaLabel) {
   if (id) params.set('id', id);
   const link = element('a', label, 'text-link');
   link.href = '/?' + params;
+  if (id) {
+    link.classList.add('directory-link');
+    link.append(icon('arrow', 15));
+  }
   if (ariaLabel) link.setAttribute('aria-label', ariaLabel);
   return link;
 }
 
-export function namedRecord(name, code) {
+export function routeDetailLink(route) {
+  return directoryLink(
+    'route-detail',
+    route.id,
+    '查看详情',
+    '查看线路' + (route.code || route.deliveryAddressName),
+  );
+}
+
+export function namedRecord(name, code, symbol = 'building') {
   const wrapper = element('span', undefined, 'named-record');
-  wrapper.append(element('strong', name));
-  if (code) wrapper.append(element('code', code));
+  const glyph = element('span', undefined, 'record-icon');
+  glyph.append(icon(symbol, 18));
+  const identity = element('span', undefined, 'record-identity');
+  identity.append(element('strong', name));
+  if (code) identity.append(element('code', code));
+  wrapper.append(glyph, identity);
   return wrapper;
 }
 
@@ -76,7 +94,13 @@ export function mapPoint(place, fallbackName) {
   return { name: place.name ?? fallbackName, latitude, longitude };
 }
 
-export function infoCard(title, fields) {
+function cardHeading(title, symbol) {
+  const heading = element('h2', title, 'detail-title');
+  heading.prepend(icon(symbol, 20));
+  return heading;
+}
+
+export function infoCard(title, fields, symbol = 'building', summary) {
   const card = element('section', undefined, 'panel detail-card');
   const terms = element('dl', undefined, 'detail-fields');
   for (const [label, value] of fields) {
@@ -87,7 +111,9 @@ export function infoCard(title, fields) {
     row.append(element('dt', label), content);
     terms.append(row);
   }
-  card.append(element('h2', title), terms);
+  card.append(cardHeading(title, symbol));
+  if (summary) card.append(summary);
+  card.append(terms);
   return card;
 }
 
@@ -113,24 +139,22 @@ export function copyCoordinates(card, point) {
       status.textContent = '无法访问剪贴板，可选中文字复制。';
     }
   });
-  footer.append(status, copy);
+  footer.append(copy, status);
   card.append(footer);
 }
 
 export function mapCard({ title, points, connect = false, note, signal }) {
   const card = element('section', undefined, 'panel detail-card map-card');
   card.setAttribute('aria-label', title);
-  card.append(element('h2', title));
+  card.append(cardHeading(title, 'pin'));
   if (note) card.append(element('p', note, 'map-description'));
   card.append(locationMap({ points: points.filter(Boolean), connect, signal }));
   return card;
 }
 
-export function detailLayout(map, ...cards) {
+export function detailLayout(info, map, ...cards) {
   const layout = element('div', undefined, 'detail-layout');
-  const facts = element('div', undefined, 'detail-facts');
-  facts.append(...cards);
-  layout.append(map, facts);
+  layout.append(info, map, ...cards);
   return [layout];
 }
 

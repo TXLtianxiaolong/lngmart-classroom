@@ -1,15 +1,17 @@
 /* Generated from design/tokens.json by pnpm tokens. */
 :root {
-  --color-canvas: #f5f7f4;
+  --color-canvas: #f5f7fb;
   --color-surface: #ffffff;
-  --color-text: #152a26;
-  --color-muted: #536963;
-  --color-accent: #0b604f;
-  --color-accent-hover: #084d40;
-  --color-border: #dfe7e2;
-  --color-success-surface: #e8f3ee;
-  --color-danger: #a43b31;
-  --color-danger-surface: #fdf0ed;
+  --color-text: #13213a;
+  --color-muted: #576680;
+  --color-accent: #2056dc;
+  --color-accent-hover: #1643b9;
+  --color-accent-soft: #eaf1ff;
+  --color-border: #dfe5ef;
+  --color-success: #087652;
+  --color-success-surface: #e8f7f0;
+  --color-danger: #b32d38;
+  --color-danger-surface: #fff0f1;
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -17,5 +19,5 @@
   --space-5: 24px;
   --space-6: 32px;
   --radius-control: 8px;
-  --radius-card: 12px;
+  --radius-card: 14px;
 }

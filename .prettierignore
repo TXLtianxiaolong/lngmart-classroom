@@ -8,5 +8,4 @@ pnpm-lock.yaml
 .claude/skills/
 .cursor/skills/
 .cursor/commands/
-project.private.config.json
 LICENSE

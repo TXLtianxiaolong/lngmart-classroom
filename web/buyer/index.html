@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#ffffff" />
+    <link rel="icon" href="/assets/brand.svg" />
+    <title>买家端 · LNGMart</title>
+    <link rel="stylesheet" href="/tokens.css" />
+    <link rel="stylesheet" href="/styles.css" />
+    <link rel="stylesheet" href="/directory.css" />
+    <link rel="stylesheet" href="/location-map.css" />
+    <link rel="stylesheet" href="/buyer/styles.css" />
+    <script type="module" src="/buyer/app.js"></script>
+  </head>
+  <body class="buyer">
+    <a class="skip-link" href="#main-content">跳至主要内容</a>
+    <header class="buyer-bar">
+      <div class="buyer-bar-inner">
+        <span class="wordmark"
+          ><img src="/assets/brand.svg" alt="" width="32" height="36" />LNGMart</span
+        >
+        <nav class="role-switch" aria-label="切换课堂工作台">
+          <a href="/?page=sources">卖家后台</a>
+          <a href="/?page=ops-accounts">运营后台</a>
+          <a href="/buyer/" aria-current="true">买家端</a>
+        </nav>
+      </div>
+    </header>
+    <main id="main-content" tabindex="-1">
+      <div class="buyer-heading">
+        <a id="back" href="/buyer/" aria-label="返回买家资料" hidden></a>
+        <h1 id="title"></h1>
+        <button id="refresh" class="button refresh" type="button" hidden>刷新</button>
+      </div>
+      <div id="buyer-content"></div>
+      <noscript>请启用 JavaScript 后打开买家端。</noscript>
+    </main>
+    <nav class="buyer-tabs" aria-label="买家菜单">
+      <a href="/buyer/?page=quotes" data-key="quotes">报价</a>
+      <a href="/buyer/?page=orders" data-key="orders">订单</a>
+      <a href="/buyer/" data-key="profile">资料</a>
+    </nav>
+  </body>
+</html>

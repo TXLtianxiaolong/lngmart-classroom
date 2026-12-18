@@ -1,0 +1,311 @@
+.buyer {
+  --buyer-width: 1032px;
+  --bar-height: 68px;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+.buyer-bar {
+  background: white;
+  border-bottom: 1px solid var(--color-border);
+}
+.buyer-bar-inner,
+.buyer main {
+  width: 100%;
+  max-width: var(--buyer-width);
+  margin-inline: auto;
+  padding-inline: 24px;
+}
+.buyer main {
+  padding-bottom: 26px;
+}
+.buyer-bar-inner {
+  height: 66px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.buyer .wordmark {
+  font-size: 23px;
+}
+.buyer-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 28px 0 22px;
+}
+.buyer-heading h1 {
+  font-size: 26px;
+}
+.buyer-heading .refresh {
+  margin-left: auto;
+  min-height: 44px;
+}
+.buyer-heading .badge {
+  background: #e9eef6;
+  padding: 3px 9px;
+  border-radius: 6px;
+}
+#back {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-left: -12px;
+  margin-right: -12px;
+  border-radius: 50%;
+  color: var(--color-muted);
+}
+#back:hover {
+  color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+#back .icon {
+  transform: rotate(180deg);
+}
+#buyer-content,
+.profile-sections {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+}
+.profile-sections {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+}
+.buyer .balance-overview {
+  min-height: 220px;
+  padding: 28px 32px;
+  gap: 28px;
+}
+.buyer .balances > div {
+  padding-inline: 22px;
+}
+.buyer .balances > div:first-child {
+  padding-left: 0;
+}
+.buyer .balances > div:last-child {
+  padding-right: 0;
+}
+.buyer .balance-overview.large-values .balances {
+  max-width: 78%;
+}
+.buyer .balance-overview.large-values dd {
+  font-size: 25px;
+}
+.buyer .detail-card {
+  gap: 14px;
+}
+.buyer .detail-card :is(button, a) {
+  min-height: 44px;
+  align-content: center;
+}
+.buyer .location-map .leaflet-control-zoom a {
+  min-height: auto;
+}
+.buyer .detail-field {
+  padding-block: 13px;
+}
+.buyer .detail-fields {
+  margin: 0;
+}
+.buyer .detail-field dd {
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.buyer .detail-field .badge,
+.address-row .badge {
+  font-size: 13px;
+}
+.addresses {
+  padding: 24px;
+}
+.addresses h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.addresses h2 .icon {
+  color: var(--color-accent);
+}
+.addresses small {
+  margin-left: auto;
+  color: var(--color-muted);
+  font-size: 14px;
+  font-weight: 450;
+}
+.address-empty {
+  color: var(--color-muted);
+  padding-top: 12px;
+}
+.address-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 76px;
+  padding-block: 14px;
+  border-top: 1px solid var(--line);
+  text-decoration: none;
+}
+.address-row:last-child {
+  padding-bottom: 4px;
+}
+.address-row div {
+  flex: auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.address-row strong {
+  font-size: 16px;
+  font-weight: 600;
+}
+.address-row div span {
+  display: block;
+  font-size: 13px;
+  color: var(--color-muted);
+  margin-top: 4px;
+}
+.address-row .icon {
+  color: var(--subtle);
+}
+.address-row:hover :is(strong, .icon) {
+  color: var(--color-accent);
+}
+.buyer-tabs {
+  position: sticky;
+  z-index: 10;
+  bottom: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 172px));
+  justify-content: center;
+  background: var(--color-surface);
+  border-top: 1px solid var(--color-border);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.buyer-tabs a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--bar-height);
+  gap: 10px;
+  color: var(--color-muted);
+  text-decoration: none;
+  font-size: 15px;
+  font-weight: 500;
+}
+.buyer-tabs a:focus-visible {
+  outline-offset: -4px;
+}
+.buyer-tabs a[aria-current],
+.buyer-tabs a:hover {
+  color: var(--color-accent);
+}
+.buyer-tabs a[aria-current] {
+  font-weight: 650;
+}
+.buyer-tabs a[aria-current] .icon {
+  stroke-width: 2.1;
+}
+.buyer main :is(a, button) {
+  scroll-margin-bottom: calc(var(--bar-height) + env(safe-area-inset-bottom) + 10px);
+}
+@media (max-width: 940px) {
+  .buyer-bar-inner,
+  .buyer main {
+    max-width: 620px;
+    padding-inline: 16px;
+  }
+  .profile-sections {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .buyer {
+    --bar-height: 62px;
+  }
+  .buyer-bar-inner {
+    height: 56px;
+  }
+  .buyer .wordmark {
+    font-size: 19px;
+  }
+  .buyer .wordmark img {
+    width: 26px;
+    height: 30px;
+  }
+  .buyer-heading {
+    padding: 14px 0 12px;
+    min-height: 70px;
+  }
+  .buyer-heading h1 {
+    font-size: 22px;
+  }
+  .buyer-heading .refresh {
+    border: 0;
+    background: none;
+    box-shadow: none;
+    color: var(--color-accent);
+    padding: 0 6px;
+  }
+  #buyer-content,
+  .profile-sections {
+    gap: 14px;
+  }
+  .buyer .balance-overview {
+    min-height: 0;
+    padding: 20px;
+    gap: 17px;
+  }
+  .buyer .balances > div {
+    padding: 0;
+  }
+  .buyer .balances > div:last-child {
+    padding-left: 18px;
+  }
+  .buyer .balance-overview.large-values .balances {
+    max-width: 100%;
+  }
+  .buyer .balance-overview.large-values dd {
+    font-size: 19px;
+  }
+  .buyer .balance-overview.large-values div:first-child dd {
+    font-size: 28px;
+  }
+  .buyer .detail-card,
+  .addresses {
+    padding: 17px;
+  }
+  .buyer .detail-field {
+    padding-block: 11px;
+    grid-template-columns: 116px minmax(0, 1fr);
+  }
+  .buyer .detail-title,
+  .addresses h2 {
+    font-size: 17px;
+  }
+  .buyer-tabs a {
+    flex-direction: column;
+    gap: 2px;
+    font-size: 12px;
+  }
+}
+@media (max-width: 360px) {
+  .buyer-bar-inner,
+  .buyer main {
+    padding-inline: 12px;
+  }
+  .buyer .wordmark {
+    font-size: 16px;
+    gap: 3px;
+  }
+  .buyer .wordmark img {
+    width: 22px;
+  }
+  .buyer .role-switch {
+    font-size: 12px;
+    gap: 10px;
+  }
+  .buyer .detail-field {
+    grid-template-columns: 102px minmax(0, 1fr);
+  }
+}

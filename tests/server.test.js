@@ -112,6 +112,12 @@ test('known endpoints enforce the read-only contract and hide local data files',
     for (const path of [
       '/data/classroom.sqlite',
       '/server/seed.json',
+      '/miniapp/config.js',
+      '/miniapp/app.json',
+      '/miniapp/project.private.config.json',
+      '/miniapp/pages/order-create/index.wxml',
+      '/miniapp/pages/order-detail/index.wxml',
+      '/assets/seed.json',
       '/node_modules/leaflet/package.json',
       '/api/orders',
     ]) {
@@ -155,11 +161,23 @@ test('the local server serves the web entry, scripts, and shared theme', async (
   await withServer(':memory:', async (origin) => {
     for (const [path, contentType] of [
       ['/', /text\/html/],
+      ['/buyer/', /text\/html/],
+      ['/buyer', /text\/html/],
+      ['/buyer/?page=quotes', /text\/html/],
+      ['/buyer/?page=orders', /text\/html/],
+      ['/buyer/?page=address-detail&id=address-01', /text\/html/],
+      ['/buyer/app.js', /javascript/],
+      ['/buyer/profile.js', /javascript/],
+      ['/buyer/styles.css', /text\/css/],
       ['/?page=sources', /text\/html/],
       ['/?page=routes', /text\/html/],
       ['/?page=source-detail&id=source-01', /text\/html/],
       ['/?page=route-detail&id=route-01', /text\/html/],
       ['/app.js', /javascript/],
+      ['/icons.js', /javascript/],
+      ['/assets/terminal.png', /image\/png/],
+      ['/assets/brand.svg', /image\/svg\+xml/],
+      ['/directory.css', /text\/css/],
       ['/ui.js', /javascript/],
       ['/location-map.js', /javascript/],
       ['/location-map.css', /text\/css/],
@@ -168,11 +186,7 @@ test('the local server serves the web entry, scripts, and shared theme', async (
       ['/features/location-display.js', /javascript/],
       ['/features/sources.js', /javascript/],
       ['/features/routes.js', /javascript/],
-      ['/features/seller-quotes.js', /javascript/],
-      ['/features/seller-orders.js', /javascript/],
-      ['/features/ops-deposits.js', /javascript/],
       ['/features/ops-accounts.js', /javascript/],
-      ['/features/ops-ledger.js', /javascript/],
       ['/styles.css', /text\/css/],
       ['/tokens.css', /text\/css/],
     ]) {
@@ -184,6 +198,30 @@ test('the local server serves the web entry, scripts, and shared theme', async (
   });
 });
 
+test('交易菜单保留原地址，初始版不提供交易页面脚本及业务查询', async () => {
+  await withServer(':memory:', async (origin) => {
+    for (const page of ['seller-quotes', 'seller-orders', 'ops-deposits', 'ops-ledger']) {
+      const entry = await fetch(origin + '/?page=' + page);
+      assert.equal(entry.status, 200, page);
+      assert.match(await entry.text(), /id="workspace-menu"/);
+      const feature = await fetch(origin + '/features/' + page + '.js');
+      assert.equal(feature.status, 404, page);
+    }
+    for (const [role, path] of [
+      ['seller', '/api/quotes'],
+      ['buyer', '/api/quotes?deliveryAddressId=address-01'],
+      ['seller', '/api/orders'],
+      ['buyer', '/api/orders'],
+      ['ops', '/api/ledger'],
+    ]) {
+      const response = await fetch(origin + path, {
+        headers: { Authorization: `Bearer classroom-${role}` },
+      });
+      assert.equal(response.status, 404, path);
+    }
+  });
+});
+
 test('classroom trade pages do not expose transaction writes', async () => {
   await withServer(':memory:', async (origin) => {
     const writeEndpoints = [
@@ -191,6 +229,8 @@ test('classroom trade pages do not expose transaction writes', async () => {
       ['ops', '/api/deposits'],
       ['buyer', '/api/orders'],
       ['seller', '/api/orders/classroom-order/confirm'],
+      ['seller', '/api/orders/classroom-order/fulfill'],
+      ['buyer', '/api/orders/classroom-order/buyer-confirm'],
     ];
 
     for (const [role, path] of writeEndpoints) {

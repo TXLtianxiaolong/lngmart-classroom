@@ -1,12 +1,19 @@
 import { showSourceDetail, showSources } from './features/sources.js';
 import { showRouteDetail, showRoutes } from './features/routes.js';
-import { showSellerQuotes } from './features/seller-quotes.js';
-import { showSellerOrders } from './features/seller-orders.js';
-import { showOpsDeposits } from './features/ops-deposits.js';
 import { showOpsAccounts } from './features/ops-accounts.js';
-import { showOpsLedger } from './features/ops-ledger.js';
 import { directoryLink, locationBadge } from './features/location-display.js';
 import { element } from './ui.js';
+import { icon } from './icons.js';
+
+const menuIcons = {
+  'seller-quotes': 'edit',
+  'seller-orders': 'truck',
+  sources: 'pin',
+  routes: 'route',
+  'ops-deposits': 'deposit',
+  'ops-accounts': 'building',
+  'ops-ledger': 'receipt',
+};
 
 const workspaces = {
   seller: {
@@ -60,20 +67,17 @@ const pages = {
   'seller-quotes': {
     role: 'seller',
     title: '发布报价',
-    summary: '选择货源地，填写出厂价和报价有效时间。',
-    render: showSellerQuotes,
+    pending: true,
   },
   'seller-orders': {
     role: 'seller',
     title: '订单履约',
-    summary: '从订单列表处理接单、配送履约和最终确认。',
-    render: showSellerOrders,
+    pending: true,
   },
   'ops-deposits': {
     role: 'ops',
     title: '到账登记',
-    summary: '选择买家账户并核对实际收到的款项。',
-    render: showOpsDeposits,
+    pending: true,
   },
   'ops-accounts': {
     role: 'ops',
@@ -84,8 +88,7 @@ const pages = {
   'ops-ledger': {
     role: 'ops',
     title: '资金流水',
-    summary: '核对账户变动及对应订单或付款单号。',
-    render: showOpsLedger,
+    pending: true,
   },
 };
 
@@ -104,6 +107,7 @@ const statusMessage = document.getElementById('status');
 const retry = document.getElementById('retry');
 const content = document.getElementById('page-content');
 const identity = document.getElementById('current-identity');
+const refresh = document.getElementById('refresh');
 
 let requestController;
 
@@ -117,6 +121,9 @@ function pageLink(key, label, active) {
 }
 
 function showNavigation() {
+  document.getElementById('environment').prepend(icon('book', 18));
+  refresh.prepend(icon('refresh', 17));
+  refresh.hidden = !['ops-accounts', 'sources', 'routes'].includes(pageKey);
   document.getElementById('workspace-label').textContent = workspace.label;
   const menu = document.getElementById('workspace-menu');
   const breadcrumbs = document.getElementById('breadcrumbs');
@@ -127,8 +134,7 @@ function showNavigation() {
     for (const key of section.pages) {
       const item = element('li');
       const link = pageLink(key, pages[key].title, key === navigationPage);
-      link.prepend(element('span', undefined, 'menu-icon'));
-      link.firstChild.setAttribute('aria-hidden', 'true');
+      link.prepend(icon(menuIcons[key]));
       item.append(link);
       list.append(item);
     }
@@ -154,6 +160,9 @@ function showNavigation() {
       pageLink(role === page.role ? pageKey : target.entry, target.title, role === page.role),
     );
   }
+  const buyer = element('a', '买家端');
+  buyer.href = '/buyer/';
+  roleSwitch.append(buyer);
   const summary = document.getElementById('page-summary');
   if (page.summary) {
     summary.textContent = page.summary;
@@ -168,14 +177,17 @@ function showNavigation() {
 }
 
 function parentListUrl() {
-  if (document.referrer) {
-    const previous = new URL(document.referrer);
+  const from = history.state?.from || document.referrer;
+  if (from) {
+    const previous = new URL(from, location.origin);
     if (
       previous.origin === location.origin &&
-      previous.pathname === '/' &&
+      ['/', '/index.html'].includes(previous.pathname) &&
       previous.searchParams.get('page') === page.parent
     ) {
-      return previous.pathname + previous.search;
+      const list = previous.pathname + previous.search;
+      history.replaceState({ ...history.state, from: list }, '');
+      return list;
     }
   }
   return '/?page=' + page.parent;
@@ -186,8 +198,9 @@ function setRecordHeading(record) {
   pageHeading.textContent = title;
   breadcrumbTitle.textContent = title;
   document.title = title + ' · ' + workspace.title + ' · LNGMart';
-  pageMeta.hidden = !record;
+  pageMeta.hidden = !record && !page.pending;
   pageMeta.replaceChildren();
+  if (page.pending) pageMeta.append(element('span', '待实现', 'badge'));
   if (record) {
     pageMeta.append(locationBadge(record.status));
     if (record.code) pageMeta.append(element('code', record.code));
@@ -205,6 +218,7 @@ async function loadPage() {
   requestController?.abort();
   const request = new AbortController();
   requestController = request;
+  refresh.disabled = true;
   identity.hidden = true;
   setRecordHeading();
   content.hidden = true;
@@ -227,10 +241,14 @@ async function loadPage() {
     const record = page.directory
       ? data[page.directory].find(({ id }) => id === requestedId)
       : null;
-    const blocks = await page.render(data, requestOptions, record);
+    const blocks = page.pending ? [] : await page.render(data, requestOptions, record);
     if (request.signal.aborted) return;
     setRecordHeading(record);
-    identity.textContent = data.identity.displayName + ' · ' + data.identity.subjectName;
+    const avatar = element('span', page.role === 'seller' ? '销' : '运', 'avatar');
+    avatar.setAttribute('aria-hidden', 'true');
+    identity.replaceChildren(avatar, element('span', data.identity.subjectName, 'identity-name'));
+    identity.title = data.identity.displayName + ' · ' + data.identity.subjectName;
+    identity.append(element('span', data.identity.displayName, 'sr-only'));
     identity.hidden = false;
     content.append(...blocks);
     content.hidden = false;
@@ -243,11 +261,15 @@ async function loadPage() {
         : error.message;
     showStatus('error', message);
   } finally {
-    if (requestController === request) content.setAttribute('aria-busy', 'false');
+    if (requestController === request) {
+      content.setAttribute('aria-busy', 'false');
+      refresh.disabled = false;
+    }
   }
 }
 
 retry.addEventListener('click', loadPage);
+refresh.addEventListener('click', loadPage);
 window.addEventListener('pageshow', (event) => {
   if (event.persisted) loadPage();
 });

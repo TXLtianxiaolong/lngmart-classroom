@@ -1,4 +1,4 @@
-import { dataTable, element, searchableList } from '../ui.js';
+import { dataTable, listToolbar, searchableList } from '../ui.js';
 import {
   coordinateFields,
   copyCoordinates,
@@ -17,6 +17,7 @@ import {
   moneyLabel,
   namedRecord,
   regionLabel,
+  routeDetailLink,
 } from './location-display.js';
 
 export function showSources({ sourceDirectory }) {
@@ -25,8 +26,8 @@ export function showSources({ sourceDirectory }) {
     className: 'directory-panel source-directory',
     persistFilters: true,
     columns: [
-      { key: 'site', label: '货源地 / 编码' },
-      { key: 'kindText', label: '类型' },
+      { key: 'site', label: '货源地 / 编码', className: 'site-column' },
+      { key: 'kindText', label: '类型', className: 'kind-column' },
       { key: 'region', label: '所属区域' },
       { key: 'address', label: '详细地址' },
       { key: 'state', label: '状态' },
@@ -54,34 +55,31 @@ export function showSources({ sourceDirectory }) {
 }
 
 function relatedRoutes(site, routeDirectory) {
-  const card = element('section', undefined, 'panel detail-card related-routes');
-  card.append(element('h2', '关联配送线路'));
   const { panel } = dataTable({
     label: '关联配送线路',
     className: 'related-table',
     columns: [
-      { key: 'code', label: '线路编码' },
+      { key: 'code', label: '线路编码', className: 'code-column' },
       { key: 'destination', label: '收货地' },
-      { key: 'freight', label: '运费（元/吨）', amount: true },
+      { key: 'distance', label: '直线距离', amount: true },
+      { key: 'freight', label: '运费（元/吨）', amount: true, className: 'freight-column' },
       { key: 'state', label: '状态' },
-      { key: 'action', label: '操作' },
+      { key: 'action', label: '操作', className: 'action-column' },
     ],
     rows: routeDirectory
       .filter((route) => route.sourceSiteId === site.id)
       .map((route) => ({
         code: route.code,
-        destination: namedRecord(
-          route.deliveryAddressName,
-          distanceLabel(route.straightDistanceKm),
-        ),
+        destination: namedRecord(route.deliveryAddressName, route.deliveryAddress?.code, 'pin'),
+        distance: distanceLabel(route.straightDistanceKm),
         freight: moneyLabel(route.freightFenPerTon),
         state: locationBadge(route.status),
-        action: directoryLink('route-detail', route.id, '查看详情', '查看线路' + route.code),
+        action: routeDetailLink(route),
       })),
     emptyMessage: '暂无关联配送线路。',
   });
-  card.append(panel);
-  return card;
+  panel.prepend(listToolbar('关联配送线路', directoryLink('routes', null, '查看全部线路')));
+  return panel;
 }
 
 export function showSourceDetail(site, routeDirectory, signal) {
@@ -97,8 +95,8 @@ export function showSourceDetail(site, routeDirectory, signal) {
   ]);
   copyCoordinates(info, point);
   return detailLayout(
-    mapCard({ title: '站点地图', points: [point], signal }),
     info,
+    mapCard({ title: '站点地图', points: [point], signal }),
     relatedRoutes(site, routeDirectory),
   );
 }

@@ -12,11 +12,4 @@ export default [
     files: ['web/**/*.js'],
     languageOptions: { globals: globals.browser },
   },
-  {
-    files: ['miniapp/**/*.js'],
-    languageOptions: {
-      sourceType: 'commonjs',
-      globals: { App: 'readonly', Page: 'readonly', wx: 'readonly', getApp: 'readonly' },
-    },
-  },
 ];

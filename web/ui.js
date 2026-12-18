@@ -1,3 +1,5 @@
+import { icon } from './icons.js';
+
 const wholeYuan = new Intl.NumberFormat('zh-CN');
 
 export function element(tag, text, className) {
@@ -39,13 +41,14 @@ function renderRows(body, columns, rows, emptyMessage) {
     const empty = body.insertRow().insertCell();
     empty.colSpan = columns.length;
     empty.className = 'empty-cell';
-    empty.textContent = emptyMessage;
+    empty.append(element('span', undefined, 'empty-art'), element('p', emptyMessage));
     return;
   }
   for (const row of rows) {
     const record = body.insertRow();
     for (const column of columns) {
       const cell = record.insertCell();
+      cell.dataset.label = column.label;
       cell.className = columnClass(column);
       const value = row[column.key];
       if (value instanceof Node) cell.append(value);
@@ -58,7 +61,7 @@ function columnClass({ amount, className }) {
   return [amount ? 'amount' : '', className].filter(Boolean).join(' ');
 }
 
-export function dataTable({ label, columns, rows, emptyMessage, className = '' }) {
+export function dataTable({ label, columns, rows, emptyMessage, className = '', onResults }) {
   const panel = element('section', undefined, 'panel list-panel ' + className);
   const scroll = element('div', undefined, 'table-scroll');
   scroll.tabIndex = 0;
@@ -81,6 +84,7 @@ export function dataTable({ label, columns, rows, emptyMessage, className = '' }
   function update(records, message = emptyMessage) {
     renderRows(tableBody, columns, records, message);
     count.textContent = '共 ' + records.length + ' 条';
+    onResults?.(records);
   }
 
   update(rows);
@@ -96,9 +100,15 @@ export function searchControls(placeholder) {
   input.type = 'search';
   input.name = 'keyword';
   input.placeholder = placeholder;
-  searchField.append(input);
+  searchField.append(icon('search', 18), input);
   filter.append(searchField, button('查询', 'submit', 'button primary'), button('重置', 'reset'));
   return { filter, input };
+}
+
+export function listToolbar(title, filter) {
+  const bar = element('div', undefined, 'list-toolbar');
+  bar.append(element('h2', title), filter);
+  return bar;
 }
 
 function directorySelector({ key, label, options, all }) {
@@ -117,6 +127,7 @@ export function searchableList({
   rows,
   filters = [],
   persistFilters = false,
+  title,
   ...settings
 }) {
   const { filter, input } = searchControls(placeholder);
@@ -126,6 +137,7 @@ export function searchableList({
   for (const { wrapper } of selectors) filter.insertBefore(wrapper, firstAction);
 
   const { panel, update } = dataTable({ ...settings, rows });
+  panel.prepend(listToolbar(title ?? settings.label, filter));
   const url = new URL(location.href);
   if (persistFilters) {
     input.value = url.searchParams.get('q') ?? '';
@@ -165,7 +177,7 @@ export function searchableList({
     applyFilters();
   });
   if (persistFilters) applyFilters();
-  return [filter, panel];
+  return [panel];
 }
 export function formField(label, control, attributes = {}) {
   const field = element('label', undefined, 'form-field');
@@ -189,21 +201,33 @@ export function choice(options, placeholder, name) {
 
 export function formActions({ checkLabel, submitLabel, disabled = false }) {
   const actions = element('div', undefined, 'form-actions');
-  const check = button(checkLabel, 'submit');
+  // Enter only runs local validation. Bind a separate action when a write API is ready.
+  const check = button(checkLabel, 'submit', 'button primary');
   check.disabled = disabled;
-  const submit = button(submitLabel, 'button', 'button primary');
+  const submit = button(submitLabel);
   submit.disabled = true;
+  submit.title = '当前仅可检查，正式提交待接入';
   const result = element('p', undefined, 'form-result');
   result.setAttribute('role', 'status');
   actions.append(check, submit);
   return { actions, result };
 }
 
-export function exerciseHint(message, sourcePath, handler = '') {
-  const note = element('aside', undefined, 'exercise-note');
-  const body = element('p', message);
-  const file = element('code', sourcePath);
-  note.append(body, file);
-  if (handler) note.append(element('code', handler));
-  return note;
+export function showBalance(summary, name, status, account) {
+  summary.replaceChildren();
+  summary.classList.toggle('large-values', account.total.length > 7);
+
+  const title = element('div', undefined, 'balance-heading');
+  title.append(element('h2', name), status);
+  const fields = element('dl', undefined, 'balances');
+  for (const [label, value] of [
+    ['可用余额（元）', account.available],
+    ['总余额（元）', account.total],
+    ['冻结金额（元）', account.reserved],
+  ]) {
+    const item = element('div');
+    item.append(element('dt', label), element('dd', value));
+    fields.append(item);
+  }
+  summary.append(title, fields);
 }

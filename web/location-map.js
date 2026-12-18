@@ -1,3 +1,4 @@
+import { icon } from './icons.js';
 import { element } from './ui.js';
 
 let mapAssets;
@@ -59,20 +60,22 @@ function osmLink(point) {
 }
 
 function placeMarker(L, map, point, coordinates, index, connected) {
+  const name = connected ? (index === 0 ? '起点 · ' : '终点 · ') + point.name : point.name;
   const marker = L.marker(coordinates, {
     icon: L.divIcon({
       className: 'location-map-pin' + (connected && index === 1 ? ' is-destination' : ''),
-      html: connected ? String(index + 1) : '',
-      iconSize: [30, 30],
-      iconAnchor: [15, 15],
+      html: connected ? (index === 0 ? '起' : '终') : '',
+      iconSize: [32, 32],
+      iconAnchor: [16, 16],
     }),
-    alt: point.name,
-    title: point.name,
+    alt: name,
+    title: name,
   }).addTo(map);
+  marker.getElement().setAttribute('aria-label', name);
   const popup = element('div', undefined, 'location-map-popup');
   popup.append(
-    element('strong', point.name),
-    element('span', point.latitude.toFixed(6) + ', ' + point.longitude.toFixed(6)),
+    element('strong', name),
+    element('span', 'WGS84 · ' + point.latitude.toFixed(6) + ', ' + point.longitude.toFixed(6)),
   );
   marker.bindPopup(popup);
 }
@@ -88,7 +91,7 @@ function loadTiles(L, map, showStatus) {
   tiles.on('loading', () => {
     loaded = false;
     failed = false;
-    showStatus('');
+    showStatus('正在加载底图…');
   });
   tiles.on('tileload', () => {
     loaded = true;
@@ -104,7 +107,7 @@ function loadTiles(L, map, showStatus) {
         tiles.remove();
         loadTiles(L, map, showStatus);
       });
-    }
+    } else showStatus('');
   });
   tiles.addTo(map);
 }
@@ -127,21 +130,29 @@ export function locationMap({ points, connect = false, signal }) {
   const message = element('span');
   message.setAttribute('role', 'status');
   const retry = element('button', '重试地图', 'button compact');
+  retry.prepend(icon('refresh', 16));
   retry.type = 'button';
   feedback.append(message, retry);
   const footer = element('div', undefined, 'location-map__footer');
   const reset = element('button', connected ? '定位两端' : '定位标记', 'button compact');
+  reset.prepend(icon('pin', 16));
   reset.type = 'button';
   reset.hidden = true;
   footer.append(reset);
+  const attribution = element('a', '© OpenStreetMap contributors', 'text-link');
+  attribution.href = 'https://www.openstreetmap.org/copyright';
+  attribution.target = '_blank';
+  attribution.rel = 'noopener noreferrer';
+  attribution.hidden = true;
+  footer.append(attribution);
   if (connected) {
     const legend = element('ul', undefined, 'location-map__legend');
-    for (const [number, label] of [
-      ['1', '货源地'],
-      ['2', '收货地'],
+    for (const [key, label] of [
+      ['起', '货源地'],
+      ['终', '收货地'],
     ]) {
       const item = element('li');
-      item.append(element('span', number, 'location-map__key'), document.createTextNode(label));
+      item.append(element('span', key, 'location-map__key'), document.createTextNode(label));
       legend.append(item);
     }
     footer.append(legend);
@@ -163,10 +174,14 @@ export function locationMap({ points, connect = false, signal }) {
     try {
       L = await loadMap();
     } catch {
-      if (section.isConnected && !signal?.aborted) showStatus('地图组件无法加载。', mount);
+      if (section.isConnected && !signal?.aborted) {
+        attribution.hidden = false;
+        showStatus('地图组件无法加载。', mount);
+      }
       return;
     }
     if (!section.isConnected || signal?.aborted) return;
+    attribution.hidden = true;
 
     const coordinates = places.map((point) => [point.latitude, point.longitude]);
     const map = L.map(canvas, { scrollWheelZoom: false, maxZoom: 19, zoomControl: false });
@@ -180,7 +195,7 @@ export function locationMap({ points, connect = false, signal }) {
     setMapView(map, coordinates);
     if (connected) {
       L.polyline(coordinates, {
-        color: '#0b604f',
+        color: 'var(--color-accent)',
         weight: 3,
         dashArray: '7 7',
         interactive: false,

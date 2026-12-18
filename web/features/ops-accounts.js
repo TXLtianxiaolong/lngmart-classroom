@@ -1,9 +1,27 @@
-import { searchableList, formatYuan, stateBadge } from '../ui.js';
+import { showBalance, element, searchableList, formatYuan, stateBadge } from '../ui.js';
+
+function renderBalance(summary, rows) {
+  summary.replaceChildren();
+  const customer = rows.length === 1 ? rows[0] : null;
+  summary.hidden = !customer?.account;
+  if (summary.hidden) return;
+  showBalance(
+    summary,
+    customer.name,
+    stateBadge(customer.account.status, 'ACTIVE', '正常'),
+    customer,
+  );
+}
 
 export function showOpsAccounts({ buyers, accounts }) {
   const accountsByBuyer = new Map(accounts.map((account) => [account.buyerId, account]));
-  return searchableList({
+  const summary = element('section', undefined, 'balance-overview');
+  summary.setAttribute('aria-label', '账户余额');
+  const list = searchableList({
     label: '买家企业与账户',
+    title: '账户明细',
+    onResults: (rows) => renderBalance(summary, rows),
+    persistFilters: true,
     columns: [
       { key: 'name', label: '买家企业' },
       { key: 'review', label: '企业审核' },
@@ -16,6 +34,7 @@ export function showOpsAccounts({ buyers, accounts }) {
     rows: buyers.map((buyer) => {
       const account = accountsByBuyer.get(buyer.id);
       return {
+        account,
         name: buyer.name,
         review: stateBadge(buyer.status, 'APPROVED', '已审核'),
         contract: buyer.contractStatus
@@ -31,4 +50,5 @@ export function showOpsAccounts({ buyers, accounts }) {
     searchValue: ({ name }) => name,
     emptyMessage: '当前暂无买家企业。',
   });
+  return [summary, ...list];
 }

@@ -3,11 +3,12 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#103b33" />
-    <link rel="icon" href="data:," />
+    <meta name="theme-color" content="#ffffff" />
+    <link rel="icon" href="/assets/brand.svg" />
     <title>LNGMart 课堂工作台</title>
     <link rel="stylesheet" href="/tokens.css" />
     <link rel="stylesheet" href="/styles.css" />
+    <link rel="stylesheet" href="/directory.css" />
     <link rel="stylesheet" href="/location-map.css" />
     <script type="module" src="/app.js"></script>
   </head>
@@ -16,18 +17,21 @@
     <div class="workspace">
       <aside class="sidebar">
         <header class="masthead">
-          <span class="wordmark"><strong>LNGMart</strong></span>
-          <span class="workspace-label" id="workspace-label"></span>
+          <span class="wordmark"
+            ><img src="/assets/brand.svg" alt="" width="34" height="38" />LNGMart</span
+          >
+          <span class="sr-only" id="workspace-label"></span>
         </header>
         <nav id="workspace-menu" aria-label="工作台菜单"></nav>
+        <div class="environment" id="environment">课堂环境</div>
       </aside>
 
       <div class="workspace-body">
         <header class="toolbar">
           <nav id="breadcrumbs" class="breadcrumbs" aria-label="当前位置"></nav>
           <div class="toolbar-actions">
-            <div class="current-identity" id="current-identity" hidden></div>
             <nav id="role-switch" class="role-switch" aria-label="切换课堂工作台"></nav>
+            <div class="current-identity" id="current-identity" hidden></div>
           </div>
         </header>
 
@@ -38,7 +42,8 @@
               <h1 id="page-title">课堂工作台</h1>
               <div id="page-meta" class="page-meta" hidden></div>
             </div>
-            <p id="page-summary" hidden></p>
+            <p id="page-summary" class="sr-only" hidden></p>
+            <button type="button" class="button refresh" id="refresh" hidden>刷新</button>
           </div>
           <div class="status-panel" id="status-panel">
             <p id="status" role="status">正在读取课堂资料…</p>

@@ -121,17 +121,34 @@
 .addresses {
   padding: 24px;
 }
+.buyer-address-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+.buyer-address-heading h2 {
+  min-width: 0;
+  flex: 1 1 116px;
+}
+.buyer-address-heading .catalog-action {
+  flex: none;
+  padding-inline: 14px;
+}
+.addresses .buyer-address-heading {
+  margin-bottom: 14px;
+}
 .addresses h2 {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-bottom: 14px;
 }
 .addresses h2 .icon {
   color: var(--color-accent);
 }
 .addresses small {
-  margin-left: auto;
+  white-space: nowrap;
   color: var(--color-muted);
   font-size: 14px;
   font-weight: 450;

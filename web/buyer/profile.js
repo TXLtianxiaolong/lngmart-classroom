@@ -15,6 +15,13 @@ function statusLabel(status) {
   return Object.hasOwn(statusLabels, status) ? statusLabels[status] : '状态待核对';
 }
 
+function contractLabel(status) {
+  if (status === 'SUSPENDED') return '已暂停';
+  if (status === 'DISABLED') return '已停用';
+  if (status === 'INVALID') return '待核对';
+  return statusLabel(status);
+}
+
 function hasText(value) {
   return typeof value === 'string' && value.trim() !== '';
 }
@@ -49,7 +56,7 @@ function addressView(place) {
     district,
     updatedAt,
     approved: true,
-    status: statusLabel(place.status),
+    status: '可用',
     location: validPoint ? { latitude, longitude } : null,
   };
 }
@@ -72,7 +79,7 @@ export function toBuyerView(payload) {
     contract !== null &&
     (!hasText(contract?.id) ||
       !hasText(contract.status) ||
-      !hasText(contract.expiresAt) ||
+      (contract.status !== 'INVALID' && !hasText(contract.expiresAt)) ||
       (contract.buyerId !== undefined && contract.buyerId !== buyer.id))
   )
     return null;
@@ -89,6 +96,7 @@ export function toBuyerView(payload) {
     return null;
 
   return {
+    catalogWritable: payload.catalogWritable === true,
     displayName: identity.displayName,
     buyerName: buyer.name,
     buyerStatus: statusLabel(buyer.status),
@@ -96,9 +104,9 @@ export function toBuyerView(payload) {
     plannedTons: scenario.plannedTons,
     contract: contract && {
       id: contract.id,
-      status: statusLabel(contract.status),
+      status: contractLabel(contract.status),
       active: contract.status === 'ACTIVE',
-      expiresOn: contract.expiresAt.slice(0, 10),
+      expiresOn: contract.status === 'INVALID' ? '待核对' : contract.expiresAt.slice(0, 10),
     },
     account: account && {
       active: account.status === 'ACTIVE',

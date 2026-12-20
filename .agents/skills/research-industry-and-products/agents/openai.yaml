@@ -1,0 +1,4 @@
+interface:
+  display_name: "行业与同类产品调研"
+  short_description: "实测公开产品，用两页图解讲清业务，另附可追溯的需求访谈依据"
+  default_prompt: "使用 $research-industry-and-products 查证行业做法、实测公开产品，交付两页内的 HTML 图解及 PDF，另给需求分析用的 Markdown。"

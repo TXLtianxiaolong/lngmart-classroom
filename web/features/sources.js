@@ -1,4 +1,5 @@
-import { dataTable, listToolbar, searchableList } from '../ui.js';
+import { dataTable, element, listToolbar, searchableList } from '../ui.js';
+import { editorButton } from './catalog-editor.js';
 import {
   coordinateFields,
   copyCoordinates,
@@ -7,7 +8,6 @@ import {
   detailUnavailable,
   directoryLink,
   directoryStatuses,
-  distanceLabel,
   infoCard,
   kindLabel,
   locationBadge,
@@ -17,11 +17,12 @@ import {
   moneyLabel,
   namedRecord,
   regionLabel,
+  routeBadge,
   routeDetailLink,
 } from './location-display.js';
 
-export function showSources({ sourceDirectory }) {
-  return searchableList({
+export function showSources({ sourceDirectory, catalogWritable }) {
+  const [panel] = searchableList({
     label: '货源地列表',
     className: 'directory-panel source-directory',
     persistFilters: true,
@@ -52,6 +53,10 @@ export function showSources({ sourceDirectory }) {
     ],
     emptyMessage: '当前卖家暂无货源地。',
   });
+  if (catalogWritable === true) {
+    panel.querySelector('.list-toolbar h2').after(editorButton('source-sites'));
+  }
+  return [panel];
 }
 
 function relatedRoutes(site, routeDirectory) {
@@ -60,8 +65,7 @@ function relatedRoutes(site, routeDirectory) {
     className: 'related-table',
     columns: [
       { key: 'code', label: '线路编码', className: 'code-column' },
-      { key: 'destination', label: '收货地' },
-      { key: 'distance', label: '直线距离', amount: true },
+      { key: 'region', label: '配送区域' },
       { key: 'freight', label: '运费（元/吨）', amount: true, className: 'freight-column' },
       { key: 'state', label: '状态' },
       { key: 'action', label: '操作', className: 'action-column' },
@@ -70,10 +74,9 @@ function relatedRoutes(site, routeDirectory) {
       .filter((route) => route.sourceSiteId === site.id)
       .map((route) => ({
         code: route.code,
-        destination: namedRecord(route.deliveryAddressName, route.deliveryAddress?.code, 'pin'),
-        distance: distanceLabel(route.straightDistanceKm),
+        region: regionLabel(route.region),
         freight: moneyLabel(route.freightFenPerTon),
-        state: locationBadge(route.status),
+        state: routeBadge(route),
         action: routeDetailLink(route),
       })),
     emptyMessage: '暂无关联配送线路。',
@@ -82,7 +85,7 @@ function relatedRoutes(site, routeDirectory) {
   return panel;
 }
 
-export function showSourceDetail(site, routeDirectory, signal) {
+export function showSourceDetail(site, routeDirectory, signal, catalogWritable) {
   if (!site) return detailUnavailable('货源地');
   const point = mapPoint(site, site.name);
   const info = infoCard('站点资料', [
@@ -93,6 +96,11 @@ export function showSourceDetail(site, routeDirectory, signal) {
     ...coordinateFields(point),
     ['最近更新', dateLabel(site.updatedAt)],
   ]);
+  if (catalogWritable === true) {
+    const header = element('header', undefined, 'source-heading');
+    header.append(info.querySelector('.detail-title'), editorButton('source-sites', site));
+    info.prepend(header);
+  }
   copyCoordinates(info, point);
   return detailLayout(
     info,

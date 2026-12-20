@@ -13,6 +13,12 @@ function renderBalance(summary, rows) {
   );
 }
 
+function contractBadge(status) {
+  if (!status) return '未签订';
+  if (status === 'EXPIRED') return element('span', '已过期', 'badge');
+  return stateBadge(status, 'ACTIVE', '生效中');
+}
+
 export function showOpsAccounts({ buyers, accounts }) {
   const accountsByBuyer = new Map(accounts.map((account) => [account.buyerId, account]));
   const summary = element('section', undefined, 'balance-overview');
@@ -37,9 +43,7 @@ export function showOpsAccounts({ buyers, accounts }) {
         account,
         name: buyer.name,
         review: stateBadge(buyer.status, 'APPROVED', '已审核'),
-        contract: buyer.contractStatus
-          ? stateBadge(buyer.contractStatus, 'ACTIVE', '生效中')
-          : '未签订',
+        contract: contractBadge(buyer.contractStatus),
         status: account ? stateBadge(account.status, 'ACTIVE', '正常') : '未开立',
         total: account ? formatYuan(account.totalFen) : null,
         reserved: account ? formatYuan(account.reservedFen) : null,

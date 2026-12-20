@@ -1,5 +1,9 @@
 // One stroke width and grid for the workspaces, forms and directory controls.
 const paths = {
+  plus: 'M12 5v14M5 12h14',
+  target:
+    'M4 12a8 8 0 1 0 16 0 8 8 0 1 0-16 0M12 1v5m0 12v5M1 12h5m12 0h5M10 12a2 2 0 1 0 4 0 2 2 0 1 0-4 0',
+  close: 'M6 6l12 12M18 6 6 18',
   tag: 'M3 13.5 13.5 3H21v7.5L10.5 21a2 2 0 0 1-2.8 0L3 16.3a2 2 0 0 1 0-2.8ZM17 7.5a.5.5 0 1 1-1 0 .5.5 0 1 1 1 0Z',
   person: 'M16 7.5a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM4.5 21a7.5 7.5 0 0 1 15 0Z',
   chevron: 'm9 5 7 7-7 7',

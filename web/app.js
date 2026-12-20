@@ -1,7 +1,12 @@
 import { showSourceDetail, showSources } from './features/sources.js';
 import { showRouteDetail, showRoutes } from './features/routes.js';
 import { showOpsAccounts } from './features/ops-accounts.js';
-import { directoryLink, locationBadge } from './features/location-display.js';
+import {
+  directoryLink,
+  locationBadge,
+  regionLabel,
+  routeBadge,
+} from './features/location-display.js';
 import { element } from './ui.js';
 import { icon } from './icons.js';
 
@@ -45,7 +50,7 @@ const pages = {
   routes: {
     role: 'seller',
     title: '配送线路',
-    summary: '查看配送两端、直线距离和每吨运费。',
+    summary: '查看货源地、配送区域和每吨运费。',
     render: showRoutes,
   },
   'source-detail': {
@@ -54,14 +59,15 @@ const pages = {
     directory: 'sourceDirectory',
     title: '货源地详情',
     recordTitle: (site) => site.name,
-    render: (data, options, site) => showSourceDetail(site, data.routeDirectory, options.signal),
+    render: (data, options, site) =>
+      showSourceDetail(site, data.routeDirectory, options.signal, data.catalogWritable),
   },
   'route-detail': {
     role: 'seller',
     parent: 'routes',
     directory: 'routeDirectory',
     title: '配送线路详情',
-    recordTitle: (route) => route.sourceSiteName + ' → ' + route.deliveryAddressName,
+    recordTitle: (route) => route.sourceSiteName + ' → ' + regionLabel(route.region),
     render: (_data, options, route) => showRouteDetail(route, options.signal),
   },
   'seller-quotes': {
@@ -202,7 +208,9 @@ function setRecordHeading(record) {
   pageMeta.replaceChildren();
   if (page.pending) pageMeta.append(element('span', '待实现', 'badge'));
   if (record) {
-    pageMeta.append(locationBadge(record.status));
+    pageMeta.append(
+      page.directory === 'routeDirectory' ? routeBadge(record) : locationBadge(record.status),
+    );
     if (record.code) pageMeta.append(element('code', record.code));
   }
 }

@@ -9,6 +9,7 @@ export const locationKinds = {
 };
 
 export const directoryStatuses = { ENABLED: '已启用', DISABLED: '已停用' };
+export const routeStatuses = { ...directoryStatuses, SOURCE_DISABLED: '货源地已停用' };
 
 const dateTime = new Intl.DateTimeFormat('zh-CN', {
   timeZone: 'Asia/Shanghai',
@@ -41,6 +42,18 @@ export function locationBadge(status) {
   return stateBadge(status, 'ENABLED', '已启用');
 }
 
+// Only derive availability for display and filtering. The editor keeps the route's own switch.
+export function routeStatus(route) {
+  if (route.status !== 'ENABLED') return route.status;
+  return route.sourceSite.status === 'ENABLED' ? 'ENABLED' : 'SOURCE_DISABLED';
+}
+
+export function routeBadge(route) {
+  const status = routeStatus(route);
+  if (status === 'SOURCE_DISABLED') return element('span', routeStatuses[status], 'badge');
+  return locationBadge(status);
+}
+
 export function distanceLabel(kilometers) {
   return Number.isFinite(kilometers) ? distanceFormat.format(kilometers) + ' km' : '—';
 }
@@ -67,7 +80,7 @@ export function routeDetailLink(route) {
     'route-detail',
     route.id,
     '查看详情',
-    '查看线路' + (route.code || route.deliveryAddressName),
+    '查看线路' + (route.code || route.sourceSiteName + ' · ' + regionLabel(route.region)),
   );
 }
 
@@ -152,9 +165,9 @@ export function mapCard({ title, points, connect = false, note, signal }) {
   return card;
 }
 
-export function detailLayout(info, map, ...cards) {
+export function detailLayout(...cards) {
   const layout = element('div', undefined, 'detail-layout');
-  layout.append(info, map, ...cards);
+  layout.append(...cards);
   return [layout];
 }
 

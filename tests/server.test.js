@@ -55,7 +55,11 @@ test('three roles query the same teaching scenario with role-specific fields', a
     assert.equal(buyer.contract.status, 'ACTIVE');
     assert.equal(buyer.deliveryAddresses[0].status, 'APPROVED');
     assert.equal(seller.sourceSites[0].id, 'source-01');
-    assert.equal(seller.routes[0].deliveryAddressId, buyer.deliveryAddresses[0].id);
+    assert.equal(seller.routes[0].deliveryAddressId, undefined);
+    assert.equal(seller.routes[0].region.district, buyer.deliveryAddresses[0].district);
+    assert.equal(seller.catalogWritable, true);
+    assert.equal(buyer.catalogWritable, true);
+    assert.equal(ops.catalogWritable, false);
     assert.equal(seller.routes[0].freightFenPerTon, 20_000);
     assert.equal(ops.buyers[0].id, buyer.buyer.id);
     assert.equal(ops.accounts[0].id, buyer.account.id);
@@ -112,6 +116,7 @@ test('known endpoints enforce the read-only contract and hide local data files',
     for (const path of [
       '/data/classroom.sqlite',
       '/server/seed.json',
+      '/server/catalog.js',
       '/miniapp/config.js',
       '/miniapp/app.json',
       '/miniapp/project.private.config.json',
@@ -161,6 +166,11 @@ test('the local server serves the web entry, scripts, and shared theme', async (
   await withServer(':memory:', async (origin) => {
     for (const [path, contentType] of [
       ['/', /text\/html/],
+      ['/setup/', /text\/html/],
+      ['/setup', /text\/html/],
+      ['/setup.js', /javascript/],
+      ['/catalog.css', /text\/css/],
+      ['/features/catalog-editor.js', /javascript/],
       ['/buyer/', /text\/html/],
       ['/buyer', /text\/html/],
       ['/buyer/?page=quotes', /text\/html/],
@@ -231,6 +241,9 @@ test('classroom trade pages do not expose transaction writes', async () => {
       ['seller', '/api/orders/classroom-order/confirm'],
       ['seller', '/api/orders/classroom-order/fulfill'],
       ['buyer', '/api/orders/classroom-order/buyer-confirm'],
+      ['buyer', '/api/orders/classroom-order/cancel'],
+      ['seller', '/api/orders/classroom-order/accept'],
+      ['seller', '/api/orders/classroom-order/start'],
     ];
 
     for (const [role, path] of writeEndpoints) {

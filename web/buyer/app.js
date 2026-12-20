@@ -1,5 +1,6 @@
 import { element, button, showBalance } from '../ui.js';
 import { icon } from '../icons.js';
+import { editorButton } from '../features/catalog-editor.js';
 import {
   coordinateFields,
   copyCoordinates,
@@ -56,13 +57,16 @@ function qualifications(view) {
   return infoCard('采购资质', fields, 'building');
 }
 
-function addresses(list) {
+function addresses({ deliveryAddresses: list, catalogWritable }) {
   const panel = element('section', undefined, 'panel addresses');
   const heading = element('h2', '收货地');
   heading.prepend(icon('pin'));
   heading.append(element('small', list.length + ' 处'));
-  panel.append(heading);
-  if (!list.length) panel.append(element('p', '暂无已审核收货地', 'address-empty'));
+  const toolbar = element('div', undefined, 'buyer-address-heading');
+  toolbar.append(heading);
+  if (catalogWritable) toolbar.append(editorButton('delivery-addresses'));
+  panel.append(toolbar);
+  if (!list.length) panel.append(element('p', '暂无可用收货地', 'address-empty'));
   for (const address of list) {
     const link = element('a', undefined, 'address-row');
     link.href = '/buyer/?' + new URLSearchParams({ page: 'address-detail', id: address.id });
@@ -77,7 +81,7 @@ function addresses(list) {
 
 function renderProfile(view) {
   const panels = element('div', undefined, 'profile-sections');
-  panels.append(qualifications(view), addresses(view.deliveryAddresses));
+  panels.append(qualifications(view), addresses(view));
   content.replaceChildren(summary(view), panels);
 }
 
@@ -96,13 +100,18 @@ function renderAddress(view, signal) {
     address.name,
     [
       ['收货地编码', address.code],
-      ['审核状态', badge(address.status, address.approved)],
+      ['收货地状态', badge(address.status, address.approved)],
       ['所在区域', regionLabel(address)],
       ['详细地址', address.address],
       ...coordinateFields(point),
     ],
     'pin',
   );
+  if (view.catalogWritable) {
+    const toolbar = element('div', undefined, 'buyer-address-heading');
+    toolbar.append(facts.querySelector('h2'), editorButton('delivery-addresses', address));
+    facts.prepend(toolbar);
+  }
   copyCoordinates(facts, point);
   const panels = element('div', undefined, 'profile-sections');
   panels.append(facts, mapCard({ title: '收货地地图', points: [point], signal }));

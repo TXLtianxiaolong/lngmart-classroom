@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -8,6 +9,7 @@ import test from 'node:test';
 import { readBootstrap } from '../server/bootstrap.js';
 import { openClassroomDatabase } from '../server/database.js';
 import { createClassroomServer } from '../server/index.js';
+import { freightToFen, readLocation, saveCatalog } from '../web/features/catalog-editor.js';
 import { findAddress, readBuyerProfile, toBuyerView } from '../web/buyer/profile.js';
 
 function buyerData() {
@@ -63,7 +65,8 @@ test('H5 使用同源地址和买家身份，余额与运营在同一份课堂�
   const taicang = findAddress(view, 'address-01');
   assert.equal(taicang.name, '太仓课堂收货站');
   assert.equal(taicang.code, 'DST-JS-001');
-  assert.equal(taicang.status, '已审核');
+  assert.equal(taicang.status, '可用');
+  assert.equal(view.catalogWritable, true);
   assert.equal(taicang.address, '太仓市 · 太仓示范用气区 1 号');
   assert.deepEqual(
     [taicang.province, taicang.city, taicang.district],
@@ -107,7 +110,7 @@ test('H5 使用同源地址和买家身份，余额与运营在同一份课堂�
   }
 });
 
-test('资料缺失与零余额分开，详情仅能匹配当前买家的已审核收货地', () => {
+test('资料缺失与零余额分开，详情仅能匹配当前买家的可用收货地', () => {
   const data = buyerData();
   const [first, second, third] = data.deliveryAddresses;
   data.account = null;
@@ -218,4 +221,138 @@ test('读取超时会中断请求，用户主动离开则保留取消信号', as
   assert.equal(signals[1].aborted, true);
   await assert.rejects(readBuyerProfile({ signal: navigation.signal }), { name: 'AbortError' });
   assert.equal(signals.length, 2);
+});
+
+test('买家只在服务端明确允许时开放资料维护，站点可用与企业审核独立显示', () => {
+  const data = buyerData();
+  for (const value of [undefined, false, 'true', 1]) {
+    assert.equal(toBuyerView({ ...data, catalogWritable: value }).catalogWritable, false);
+  }
+  const view = toBuyerView({ ...data, catalogWritable: true });
+  assert.equal(view.catalogWritable, true);
+  assert.equal(view.buyerStatus, '已审核');
+  assert.equal(view.contract.status, '生效中');
+  assert.ok(view.deliveryAddresses.every((place) => place.status === '可用'));
+});
+
+test('表单允许不定位，坐标须成对且在 WGS84 范围内', () => {
+  assert.equal(readLocation('', ''), null);
+  assert.deepEqual(readLocation('0', '0'), { longitude: 0, latitude: 0 });
+  assert.deepEqual(readLocation('-180', '90'), { longitude: -180, latitude: 90 });
+  assert.deepEqual(readLocation('121.11', '-31.001'), { longitude: 121.11, latitude: -31.001 });
+  for (const [lng, lat, field] of [
+    ['12', '', 'latitude'],
+    ['', '31', 'longitude'],
+    ['-180.01', '0', 'longitude'],
+    ['120', '90.01', 'latitude'],
+    ['0x22', '31', 'longitude'],
+    ['120', 'NaN', 'latitude'],
+  ])
+    assert.throws(() => readLocation(lng, lat), { field });
+});
+
+test('线路运费按十进制精确转分，支持零，不静默截断或舍入', () => {
+  assert.equal(freightToFen('0'), 0);
+  assert.equal(freightToFen('0.29'), 29);
+  assert.equal(freightToFen('100.1'), 10_010);
+  assert.equal(freightToFen('1234.56'), 123456);
+  assert.equal(freightToFen('90071992547409.91'), Number.MAX_SAFE_INTEGER);
+  for (const value of ['', '-1', '1e3', '1,000', '2.300', '1.', '90071992547409.92']) {
+    assert.throws(() => freightToFen(value), { field: 'freightYuanPerTon' });
+  }
+});
+
+test('共用编辑器按资料类型使用各自凭证，保存并重新读取同一地点和线路', async (t) => {
+  const setupKey = randomUUID();
+  const server = createClassroomServer({ dbPath: ':memory:', setupKey });
+  server.listen(0, '127.0.0.1');
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  await once(server, 'listening');
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  const send = globalThis.fetch;
+  const requests = [];
+  t.mock.method(globalThis, 'fetch', (path, options) => {
+    if (!path.startsWith('/api/')) throw new Error('仅允许访问测试服务。');
+    if (path !== '/api/bootstrap') requests.push({ path, options });
+    return send(origin + path, options);
+  });
+  const place = {
+    name: '海湾收货站',
+    province: '浙江省',
+    city: '嘉兴市',
+    district: '平湖市',
+    address: '课堂路 11 号',
+    location: readLocation('121.015', '30.71'),
+  };
+  const deliveryAddressId = await saveCatalog('delivery-addresses', null, place);
+  const saved = findAddress(await readBuyerProfile(), deliveryAddressId);
+  assert.equal(saved.status, '可用');
+  assert.deepEqual(saved.location, place.location);
+  const edited = { ...place, address: '课堂路 18 号', location: null };
+  assert.equal(
+    await saveCatalog('delivery-addresses', deliveryAddressId, edited),
+    deliveryAddressId,
+  );
+  const updated = findAddress(await readBuyerProfile(), deliveryAddressId);
+  assert.equal(updated.code, saved.code);
+  assert.equal(updated.address, edited.address);
+  assert.equal(updated.location, null);
+  const sourceSiteId = await saveCatalog('source-sites', null, {
+    ...place,
+    name: '海湾货源地',
+    kind: 'DISTRIBUTION_DEPOT',
+    status: 'ENABLED',
+  });
+  const route = {
+    sourceSiteId,
+    deliveryAddressId,
+    freightFenPerTon: freightToFen('0'),
+    status: 'ENABLED',
+  };
+  await assert.rejects(saveCatalog('routes', null, route), /配置链接/);
+  assert.equal(requests.length, 3);
+  const routeId = await saveCatalog('routes', null, route, setupKey);
+  await saveCatalog(
+    'routes',
+    routeId,
+    { ...route, freightFenPerTon: freightToFen('234.56') },
+    setupKey,
+  );
+  assert.deepEqual(
+    requests.map(({ path, options }) => [path, options.method]),
+    [
+      ['/api/delivery-addresses', 'POST'],
+      ['/api/delivery-addresses/' + deliveryAddressId, 'PUT'],
+      ['/api/source-sites', 'POST'],
+      ['/api/routes', 'POST'],
+      ['/api/routes/' + routeId, 'PUT'],
+    ],
+  );
+  for (const { path, options } of requests) {
+    const credential = path.startsWith('/api/routes')
+      ? setupKey
+      : path.startsWith('/api/source-sites')
+        ? 'classroom-seller'
+        : 'classroom-buyer';
+    assert.ok(options.headers.Authorization === 'Bearer ' + credential);
+    assert.ok(!options.body.includes(setupKey));
+    assert.equal(options.mode, 'same-origin');
+    assert.equal(options.redirect, 'error');
+  }
+  const setup = await send(origin + '/api/setup', {
+    headers: { Authorization: 'Bearer ' + setupKey },
+  });
+  const { routeDirectory } = await setup.json();
+  const result = routeDirectory.find((item) => item.id === routeId);
+  assert.equal(result.freightFenPerTon, 23456);
+  assert.equal(result.deliveryAddress.address, edited.address);
+  await assert.rejects(saveCatalog('delivery-addresses', null, edited), /同名同地址/);
+});
+
+test('无法确认写入结果时提示回查，不自动重发', async (t) => {
+  const request = t.mock.method(globalThis, 'fetch', () => {
+    throw new TypeError('offline');
+  });
+  await assert.rejects(saveCatalog('delivery-addresses', null, {}), /刷新核对/);
+  assert.equal(request.mock.callCount(), 1);
 });

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 
-import { readBootstrap } from '../server/bootstrap.js';
+import { readBootstrap, readSetup } from '../server/bootstrap.js';
 import { openClassroomDatabase } from '../server/database.js';
 
 const buyerView = (db) => readBootstrap(db, 'Bearer classroom-buyer');
@@ -33,7 +33,7 @@ function openV1(t) {
 }
 
 function getCanonicalRoute(db) {
-  return sellerView(db).routes.find((route) => route.id === 'route-01');
+  return readSetup(db, 'seller-01').routes.find((route) => route.id === 'route-01');
 }
 
 test('新课堂库提供真实目录和资格数组，主线路金额与两端点位清楚', (t) => {
@@ -60,6 +60,27 @@ test('新课堂库提供真实目录和资格数组，主线路金额与两端�
   assert.equal(buyer.sourceDirectory, undefined);
   assert.equal(buyer.routeDirectory, undefined);
   assert.equal(buyer.account.totalFen, 0);
+  assert.equal(seller.routeDestinations, undefined);
+  for (const row of [...seller.routes, ...seller.routeDirectory]) {
+    assert.deepEqual(Object.keys(row).sort(), [
+      'code',
+      'freightFenPerTon',
+      'id',
+      'region',
+      'sourceSite',
+      'sourceSiteId',
+      'sourceSiteName',
+      'status',
+      'updatedAt',
+    ]);
+    assert.deepEqual(Object.keys(row.region).sort(), ['city', 'district', 'province']);
+  }
+  assert.deepEqual(seller.routes[0].region, {
+    province: '江苏省',
+    city: '苏州市',
+    district: '太仓市',
+  });
+  assert.deepEqual(seller.routes[0].sourceSite, seller.sourceSites[0]);
 
   const route = getCanonicalRoute(db);
   assert.equal(route.freightFenPerTon, 20000);
@@ -178,7 +199,19 @@ test('目录只读取有权查看的地点，停用源点不会出现在可选�
     seller.routes.some(({ id }) => id === 'route-disabled-source'),
     false,
   );
-  const partial = seller.routes.find(({ id }) => id === 'route-without-coordinate-pair');
+  // A pre-existing route is not enough to authorize reading an unrelated buyer's site.
+  assert.ok(!seller.routeDirectory.some(({ id }) => id === 'route-without-coordinate-pair'));
+  assert.ok(
+    !readSetup(db, 'seller-01').routeDirectory.some(
+      ({ id }) => id === 'route-without-coordinate-pair',
+    ),
+  );
+  db.exec(
+    "INSERT INTO contracts VALUES ('contract-other', 'buyer-other', 'seller-01', 'ACTIVE', '2099-12-31')",
+  );
+  const partial = readSetup(db, 'seller-01').routes.find(
+    ({ id }) => id === 'route-without-coordinate-pair',
+  );
   assert.equal(partial.deliveryAddress.location, null);
   assert.equal(partial.straightDistanceKm, null);
 });

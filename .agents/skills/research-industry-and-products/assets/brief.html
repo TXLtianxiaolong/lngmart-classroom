@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{主题}}</title>
+<style>
+* {box-sizing:border-box}
+:root {--ink:#17323a;--teal:#00655b;--wash:#e6f4f0;--line:#cbdedb}
+body {margin:0;color:var(--ink);background:#e8efee;font:16px/1.52 "PingFang SC","Microsoft YaHei",sans-serif}
+article {max-width:210mm;margin:20px auto;padding:40px 46px;background:white}
+header, footer {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;color:var(--teal);font-size:14px}
+header {padding-bottom:10px;border-bottom:2px solid;font-weight:600}
+footer {margin-top:28px;border-top:1px solid var(--line);padding-top:12px;font-size:13px}
+h1,h2,p {margin:0}
+h1 {margin:24px 0 8px;font:700 34px/1.3 "Songti SC",serif}
+h2 {font-size:20px;margin:26px 0 12px}
+a {color:inherit;text-underline-offset:3px}
+.route,.compare {display:flex;align-items:stretch;gap:12px;margin:22px 0}
+.route div,.case {flex:1;background:var(--wash);padding:18px 12px;min-width:0}
+.route div {text-align:center}
+.route strong,.case strong {display:block;color:var(--teal);font-size:19px}
+.route span {align-self:center;color:var(--teal);font-size:24px}
+.route small {font-size:14px}
+ol {list-style:none;padding:0;counter-reset:step;margin:0}
+li {position:relative;counter-increment:step;padding-left:44px}
+li::before {content:counter(step);position:absolute;top:17px;left:0;color:white;background:var(--teal);border-radius:50%;width:28px;line-height:28px;text-align:center;font-weight:600}
+li:not(:last-child)::after {content:"";position:absolute;left:10px;top:48px;bottom:-11px;width:9px;background:var(--teal);clip-path:polygon(42% 0,58% 0,58% calc(100% - 6px),100% calc(100% - 6px),50% 100%,0 calc(100% - 6px),42% calc(100% - 6px))}
+summary {display:grid;grid-template-columns:1fr 3fr 1.2fr;gap:12px;align-items:center;min-height:64px;cursor:pointer;list-style:none;border-bottom:1px solid var(--line);padding:10px 0}
+summary::-webkit-details-marker {display:none}
+summary small {color:var(--teal);font-size:14px;font-weight:600}
+summary:hover b,summary:focus-visible b {text-decoration:underline}
+details p {padding:10px 0;color:#475f67}
+aside {margin:24px 0 0;padding:14px 16px;border-left:4px solid #b45813;background:#fff3e3}
+.case {padding:22px}
+.case strong {font-size:26px;line-height:1.25;margin:10px 0 14px}
+fieldset {border:0;padding:0;margin:26px 0 0;min-width:0}
+legend {padding:0;font-weight:bold;font-size:20px;margin:0 0 12px}
+label {display:inline-block;padding:8px 12px;cursor:pointer;border-radius:4px;background:#edf1f2}
+input {accent-color:var(--teal)}
+input:checked + label {background:var(--teal);color:white}
+@media screen {
+  #a:checked ~ .compare .second, #b:checked ~ .compare .first {display:none}
+}
+@media screen and (max-width:650px) {
+  article {margin:0 auto 12px;padding:22px 16px}
+  h1 {font-size:26px}
+  .route {flex-direction:column;gap:4px}
+  .route div {padding:10px}
+  .route span {line-height:1;transform:rotate(90deg)}
+  summary {grid-template-columns:1fr auto;gap:4px}
+  summary span {grid-area:2/1/3/3}
+  label {font-size:14px;padding:6px}
+}
+@page {size:A4;margin:0}
+@media print {
+  body {background:white;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+  article {margin:0;padding:12mm;break-after:page;min-height:295mm;display:flex;flex-direction:column}
+  article:last-of-type {break-after:auto}
+  footer {margin-top:auto;padding-top:14px}
+  aside {margin-bottom:24px}
+  .case {padding:28px 24px;line-height:1.75}
+  .case strong {font-size:30px;margin:20px 0}
+  fieldset {margin-top:38px}
+  .route,.compare {margin:28px 0}
+  input,label,.screen,details p {display:none!important}
+  li,.compare,.route {break-inside:avoid}
+  summary {cursor:default}
+}
+</style>
+</head>
+<body>
+<article>
+<header><span>{{行业}}　/　{{范围}}</span><span>01　业务流程</span></header>
+<h1>{{主题}}</h1>
+<p>{{一句话场景}}</p>
+<div class="route">
+  <div><strong>{{角色甲}}</strong><small>{{起点}}</small></div>
+  <span>→</span>
+  <div><strong>{{角色乙}}</strong><small>{{中间交接}}</small></div>
+  <span>→</span>
+  <div><strong>{{角色丙}}</strong><small>{{终点}}</small></div>
+</div>
+<h2>{{流程问题}}</h2>
+<p class="screen">点开步骤查看细节</p>
+<ol>
+  <li><details><summary><b>{{动作一}}</b><span>{{谁做什么一}}</span><small>{{结果一}}</small></summary><p>{{补充一}}</p></details></li>
+  <li><details><summary><b>{{动作二}}</b><span>{{谁做什么二}}</span><small>{{结果二}}</small></summary><p>{{补充二}}</p></details></li>
+  <li><details><summary><b>{{动作三}}</b><span>{{谁做什么三}}</span><small>{{结果三}}</small></summary><p>{{补充三}}</p></details></li>
+  <li><details><summary><b>{{动作四}}</b><span>{{谁做什么四}}</span><small>{{结果四}}</small></summary><p>{{补充四}}</p></details></li>
+</ol>
+<aside>{{最容易混淆的两个概念}}</aside>
+<footer><a href="{{原文网址}}">{{行业依据}}</a><span>{{查阅日}}</span></footer>
+</article>
+<article>
+<header><span>{{行业}}　/　{{案例性质}}</span><span>02　案例对照</span></header>
+<h1>{{案例问题}}</h1>
+<p>{{共同前提}}</p>
+<fieldset>
+  <legend>{{改变的条件}}</legend>
+  <input type="radio" id="a" name="variant" checked><label for="a">{{条件甲}}</label>
+  <input type="radio" id="b" name="variant"><label for="b">{{条件乙}}</label>
+  <div class="compare">
+    <div class="case first">{{条件甲}}<strong>{{结论甲}}</strong><p>{{依据甲}}</p></div>
+    <div class="case second">{{条件乙}}<strong>{{结论乙}}</strong><p>{{依据乙}}</p></div>
+  </div>
+</fieldset>
+<h2>{{差异问题}}</h2>
+<p>{{分歧与局限}}</p>
+<aside>{{访谈首问}}</aside>
+<footer><a href="{{案例网址}}">{{案例依据}}</a><span>{{查阅日}}</span></footer>
+</article>
+</body>
+</html>

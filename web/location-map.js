@@ -24,7 +24,10 @@ function loadMap() {
     loadAsset('link', { rel: 'stylesheet', href: '/vendor/leaflet.css' }),
     loadAsset('script', { src: '/vendor/leaflet.js' }),
   ])
-    .then(() => window.L)
+    .then(() => {
+      if (!window.L?.map) throw new Error('地图组件无法加载。');
+      return window.L;
+    })
     .catch((error) => {
       mapAssets = undefined;
       throw error;
@@ -112,6 +115,88 @@ function loadTiles(L, map, showStatus) {
   tiles.addTo(map);
 }
 
+function mapFrame(label) {
+  const canvas = element('div', undefined, 'location-map__canvas');
+  canvas.setAttribute('role', 'region');
+  canvas.setAttribute('aria-label', label);
+  const feedback = element('div', undefined, 'location-map__feedback');
+  const message = element('span');
+  message.setAttribute('role', 'status');
+  const retry = element('button', '重试地图', 'button compact');
+  retry.prepend(icon('refresh', 16));
+  retry.type = 'button';
+  feedback.append(message, retry);
+  const attribution = element('a', '© OpenStreetMap contributors', 'text-link');
+  attribution.href = 'https://www.openstreetmap.org/copyright';
+  attribution.target = '_blank';
+  attribution.rel = 'noopener noreferrer';
+  attribution.hidden = true;
+
+  function showStatus(label, action) {
+    message.textContent = label;
+    retry.hidden = !action;
+    retry.onclick = action ?? null;
+    feedback.hidden = !label;
+  }
+
+  return { canvas, feedback, retry, attribution, showStatus };
+}
+
+function mountMap(section, frame, signal, configure, { preserveCenter = false, ...options } = {}) {
+  const { canvas, retry, attribution, showStatus } = frame;
+  async function mount() {
+    if (!section.isConnected || signal?.aborted) return;
+    showStatus('正在加载地图…');
+    let L;
+    try {
+      L = await loadMap();
+    } catch {
+      if (section.isConnected && !signal?.aborted) {
+        attribution.hidden = false;
+        showStatus('地图组件无法加载。', mount);
+      }
+      return;
+    }
+    if (!section.isConnected || signal?.aborted) return;
+    attribution.hidden = true;
+
+    const map = L.map(canvas, {
+      scrollWheelZoom: false,
+      maxZoom: 19,
+      zoomControl: false,
+      ...options,
+    });
+    map.attributionControl.setPrefix(false);
+    L.control
+      .zoom({
+        zoomInTitle: '放大地图',
+        zoomOutTitle: '缩小地图',
+      })
+      .addTo(map);
+    configure(L, map);
+    showStatus('');
+    loadTiles(L, map, showStatus);
+
+    const size = new ResizeObserver(() => map.invalidateSize({ pan: preserveCenter }));
+    size.observe(canvas);
+    const removal = new MutationObserver(() => {
+      if (!section.isConnected) dispose();
+    });
+    function dispose() {
+      size.disconnect();
+      removal.disconnect();
+      signal?.removeEventListener('abort', dispose);
+      retry.onclick = null;
+      map.remove();
+    }
+    if (signal) signal.addEventListener('abort', dispose, { once: true });
+    else removal.observe(document.body, { childList: true, subtree: true });
+  }
+
+  showStatus('正在加载地图…');
+  requestAnimationFrame(mount);
+}
+
 export function locationMap({ points, connect = false, signal }) {
   const section = element('div', undefined, 'location-map');
   const places = points.filter(validPoint);
@@ -123,28 +208,14 @@ export function locationMap({ points, connect = false, signal }) {
   }
 
   const connected = connect && places.length === 2;
-  const canvas = element('div', undefined, 'location-map__canvas');
-  canvas.setAttribute('role', 'region');
-  canvas.setAttribute('aria-label', connected ? '配送起点和终点地图' : '地点地图');
-  const feedback = element('div', undefined, 'location-map__feedback');
-  const message = element('span');
-  message.setAttribute('role', 'status');
-  const retry = element('button', '重试地图', 'button compact');
-  retry.prepend(icon('refresh', 16));
-  retry.type = 'button';
-  feedback.append(message, retry);
+  const frame = mapFrame(connected ? '配送起点和终点地图' : '地点地图');
+  const { canvas, feedback, attribution } = frame;
   const footer = element('div', undefined, 'location-map__footer');
   const reset = element('button', connected ? '定位两端' : '定位标记', 'button compact');
   reset.prepend(icon('pin', 16));
   reset.type = 'button';
   reset.hidden = true;
-  footer.append(reset);
-  const attribution = element('a', '© OpenStreetMap contributors', 'text-link');
-  attribution.href = 'https://www.openstreetmap.org/copyright';
-  attribution.target = '_blank';
-  attribution.rel = 'noopener noreferrer';
-  attribution.hidden = true;
-  footer.append(attribution);
+  footer.append(reset, attribution);
   if (connected) {
     const legend = element('ul', undefined, 'location-map__legend');
     for (const [key, label] of [
@@ -161,37 +232,8 @@ export function locationMap({ points, connect = false, signal }) {
   }
   section.append(canvas, feedback, footer);
 
-  function showStatus(label, action) {
-    message.textContent = label;
-    retry.hidden = !action;
-    retry.onclick = action ?? null;
-    feedback.hidden = !label;
-  }
-
-  async function mount() {
-    showStatus('正在加载地图…');
-    let L;
-    try {
-      L = await loadMap();
-    } catch {
-      if (section.isConnected && !signal?.aborted) {
-        attribution.hidden = false;
-        showStatus('地图组件无法加载。', mount);
-      }
-      return;
-    }
-    if (!section.isConnected || signal?.aborted) return;
-    attribution.hidden = true;
-
+  mountMap(section, frame, signal, (L, map) => {
     const coordinates = places.map((point) => [point.latitude, point.longitude]);
-    const map = L.map(canvas, { scrollWheelZoom: false, maxZoom: 19, zoomControl: false });
-    map.attributionControl.setPrefix(false);
-    L.control
-      .zoom({
-        zoomInTitle: '放大地图',
-        zoomOutTitle: '缩小地图',
-      })
-      .addTo(map);
     setMapView(map, coordinates);
     if (connected) {
       L.polyline(coordinates, {
@@ -206,27 +248,97 @@ export function locationMap({ points, connect = false, signal }) {
     );
     reset.hidden = false;
     reset.addEventListener('click', () => setMapView(map, coordinates));
-    showStatus('');
-    loadTiles(L, map, showStatus);
-
-    const size = new ResizeObserver(() => map.invalidateSize({ pan: false }));
-    size.observe(canvas);
-    const removal = new MutationObserver(() => {
-      if (!section.isConnected) dispose();
-    });
-    function dispose() {
-      size.disconnect();
-      removal.disconnect();
-      signal?.removeEventListener('abort', dispose);
-      map.remove();
-    }
-    if (signal) signal.addEventListener('abort', dispose, { once: true });
-    else removal.observe(document.body, { childList: true, subtree: true });
-  }
-
-  showStatus('正在加载地图…');
-  requestAnimationFrame(() => {
-    if (section.isConnected) mount();
   });
   return section;
+}
+
+// The tip is at (22, 46) in the SVG. Include the one-pixel outer half of the stroke.
+function pointMarker(L, coordinates) {
+  const pin = L.divIcon({
+    className: 'point-map-pin',
+    iconSize: [44, 48],
+    iconAnchor: [22, 47],
+    html: `<svg aria-hidden="true" viewBox="0 0 44 48" width="44" height="48">
+      <path d="M22 46C18 41 5 29.5 5 18.5a17 17 0 1 1 34 0C39 29.5 26 41 22 46Z"
+            fill="currentColor" stroke="white" stroke-width="2" stroke-linejoin="round"/>
+      <circle cx="22" cy="18.5" r="7" fill="white"/>
+    </svg>`,
+  });
+  return L.marker(coordinates, {
+    icon: pin,
+    draggable: true,
+    keyboard: false,
+    title: '拖动标记调整位置',
+  });
+}
+
+function pointFromLatLng(latlng) {
+  const { lat, lng } = Math.abs(latlng.lng) > 180 ? latlng.wrap() : latlng;
+  return { latitude: lat, longitude: lng };
+}
+
+export function createPointMap({ point, onPick, signal }) {
+  const section = element('div', undefined, 'location-map point-map');
+  const frame = mapFrame('地图选点');
+  section.append(frame.canvas, frame.feedback, frame.attribution);
+  let selected = validPoint(point) ? point : null;
+  let map;
+  let draw;
+
+  function setPoint(next, center = true) {
+    if (signal?.aborted) return;
+    // A search or a manual edit can finish before Leaflet has loaded.
+    selected = validPoint(next) ? next : null;
+    draw?.(center);
+  }
+
+  function getCenter() {
+    return map ? pointFromLatLng(map.getCenter()) : null;
+  }
+
+  function pick(latlng) {
+    if (!map || signal?.aborted) return;
+    const location = pointFromLatLng(latlng);
+    setPoint(location, false);
+    onPick(location);
+  }
+
+  function connect(L, instance) {
+    map = instance;
+    let marker;
+    draw = (center) => {
+      if (!selected) {
+        marker?.remove();
+        marker = null;
+        return;
+      }
+      const coordinates = [selected.latitude, selected.longitude];
+      if (center) map.setView(coordinates, Math.max(16, map.getZoom() ?? 0), { animate: false });
+      if (marker) {
+        marker.setLatLng(coordinates);
+      } else {
+        marker = pointMarker(L, coordinates).addTo(map);
+        marker.on('dragend', (event) => {
+          if (event.target === marker) pick(marker.getLatLng());
+        });
+      }
+    };
+    // The initial view is only a place to start browsing. It must never select a point.
+    if (selected) draw(true);
+    else map.setView([31.43, 121.12], 10);
+    map.on('click', (event) => pick(event.latlng));
+    map.once('unload', () => {
+      map = null;
+      draw = null;
+    });
+  }
+
+  mountMap(section, frame, signal, connect, {
+    preserveCenter: true,
+    zoomAnimation: false,
+    doubleClickZoom: false,
+    worldCopyJump: true,
+    minZoom: 2,
+  });
+  return { element: section, setPoint, getCenter };
 }

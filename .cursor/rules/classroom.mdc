@@ -3,4 +3,4 @@ description: 易采气课堂需求、代码、界面和验收约定
 alwaysApply: true
 ---
 
-开始前读取仓库根目录的 AGENTS.md 和 docs/development-standards.md。用 OpenSpec 定义当次变更，提交前运行 pnpm check，并按目标端真实运行情况记录验收结果。
+开始前读取仓库根目录的 AGENTS.md 和 engineering/development-standards.md。用 OpenSpec 定义当次变更，提交前运行 pnpm check，并按目标端真实运行情况记录验收结果。

@@ -1,4 +1,4 @@
-import { formatYuan } from '../ui.js';
+import { formatYuan, settlementBasisLabel } from '../ui.js';
 
 const statusLabels = {
   ACTIVE: '生效中',
@@ -106,6 +106,7 @@ export function toBuyerView(payload) {
       id: contract.id,
       status: contractLabel(contract.status),
       active: contract.status === 'ACTIVE',
+      settlementBasis: settlementBasisLabel(contract.settlementBasis),
       expiresOn: contract.status === 'INVALID' ? '待核对' : contract.expiresAt.slice(0, 10),
     },
     account: account && {

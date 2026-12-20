@@ -101,7 +101,8 @@ test('一个买家的合同过期不影响其他买家的可配站点及线路',
   db.exec(`
     UPDATE contracts SET expires_at='2026-12-17';
     INSERT INTO buyers VALUES ('buyer-02','课堂买家 B','APPROVED');
-    INSERT INTO contracts VALUES ('contract-02','buyer-02','seller-01','ACTIVE','2026-12-18');
+    INSERT INTO contracts (id, buyer_id, seller_id, status, expires_at)
+      VALUES ('contract-02','buyer-02','seller-01','ACTIVE','2026-12-18');
     INSERT INTO delivery_addresses (id, buyer_id, name, address, status)
       VALUES ('address-04','buyer-02','新站','课堂地址','APPROVED');
     INSERT INTO routes (id, source_site_id, delivery_address_id,freight_fen_per_ton)
@@ -109,6 +110,10 @@ test('一个买家的合同过期不影响其他买家的可配站点及线路',
     PRAGMA query_only=ON;
   `);
   const ops = readBootstrap(db, 'Bearer classroom-ops');
+  assert.deepEqual(
+    ops.buyers.map((buyer) => buyer.settlementBasis),
+    ['LOADED_WEIGHT', null],
+  );
   assert.deepEqual(
     ops.buyers.map(({ id, contractStatus }) => [id, contractStatus]),
     [

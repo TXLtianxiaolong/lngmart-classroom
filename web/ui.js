@@ -17,6 +17,12 @@ export function formatYuan(fen) {
   return (cents < 0n ? '−' : '') + wholeYuan.format(absolute / 100n) + '.' + fraction;
 }
 
+export function settlementBasisLabel(basis) {
+  if (basis === 'LOADED_WEIGHT') return '按装结算';
+  if (basis === 'UNLOADED_WEIGHT') return '按卸结算';
+  return basis == null || basis === '' ? '未约定' : '待核对';
+}
+
 export function stateBadge(state, successState, successLabel) {
   if (state === successState) return element('span', successLabel, 'badge positive');
   const alternatives = {

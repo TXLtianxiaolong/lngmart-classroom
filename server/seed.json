@@ -30,6 +30,7 @@
     "buyerId": "buyer-01",
     "sellerId": "seller-01",
     "status": "ACTIVE",
+    "settlementBasis": "LOADED_WEIGHT",
     "expiresAt": "2099-12-31"
   },
   "account": {

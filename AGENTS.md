@@ -1,6 +1,6 @@
 # 易采气课堂开发约定
 
-在仓库根目录工作。所有 AI 工具使用本文、[开发标准](docs/development-standards.md) 和 [当前规格](openspec/specs/)。 运行 OpenSpec CLI 时使用仓库锁定的版本，例如 `pnpm exec openspec list`。
+在仓库根目录工作。所有 AI 工具使用本文、[开发标准](engineering/development-standards.md) 和 [当前规格](openspec/specs/)。 运行 OpenSpec CLI 时使用仓库锁定的版本，例如 `pnpm exec openspec list`。
 
 ## 先确定变更
 

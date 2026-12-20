@@ -68,7 +68,7 @@ function beijingDay() {
 
 // 保留原始状态和日期，仅在查询中计算当前状态。日期需能还原为同一个日历日。
 const currentContracts = `
-  SELECT id, buyer_id, seller_id, expires_at,
+  SELECT id, buyer_id, seller_id, expires_at, settlement_basis,
          CASE
            WHEN status <> 'ACTIVE' THEN status
            WHEN expires_at IS NULL OR date(expires_at, '+0 days') IS NOT expires_at THEN 'INVALID'
@@ -85,7 +85,8 @@ function readBuyer(db, buyerId) {
       db
         .prepare(
           `
-      SELECT id, status, expires_at AS expiresAt FROM (${currentContracts}) WHERE buyer_id = ?
+      SELECT id, status, expires_at AS expiresAt, settlement_basis AS settlementBasis
+        FROM (${currentContracts}) WHERE buyer_id = ?
     `,
         )
         .get(beijingDay(), buyerId) ?? null,
@@ -209,7 +210,8 @@ function readOps(db) {
     buyers: db
       .prepare(
         `
-      SELECT b.id, b.name, b.status, c.status AS contractStatus, a.id AS accountId
+      SELECT b.id, b.name, b.status, c.status AS contractStatus,
+             c.settlement_basis AS settlementBasis, a.id AS accountId
         FROM buyers b
         LEFT JOIN (${currentContracts}) c ON c.buyer_id = b.id
         LEFT JOIN accounts a ON a.buyer_id = b.id

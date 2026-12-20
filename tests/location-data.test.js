@@ -6,7 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 
 import { readBootstrap, readSetup } from '../server/bootstrap.js';
-import { openClassroomDatabase } from '../server/database.js';
+import { classroomSchemaVersion, openClassroomDatabase } from '../server/database.js';
 
 const buyerView = (db) => readBootstrap(db, 'Bearer classroom-buyer');
 const sellerView = (db) => readBootstrap(db, 'Bearer classroom-seller');
@@ -35,6 +35,77 @@ function openV1(t) {
 function getCanonicalRoute(db) {
   return readSetup(db, 'seller-01').routes.find((route) => route.id === 'route-01');
 }
+
+function openV2(t) {
+  const fixture = openV1(t);
+  fixture.db.exec(
+    readFileSync(
+      new URL('../server/migrations/002-location-directories.sql', import.meta.url),
+      'utf8',
+    ),
+  );
+  fixture.db.exec('PRAGMA user_version = 2');
+  return fixture;
+}
+
+test('v2 升级只为预置合同补充按装结算，重启保留已明确的其他约定', (t) => {
+  const { db: old, path } = openV2(t);
+  old.exec(`
+    UPDATE contracts SET expires_at='2099-01-23', status='SUSPENDED';
+    INSERT INTO buyers VALUES ('buyer-b','其他买家','APPROVED');
+    INSERT INTO contracts VALUES ('contract-b','buyer-b','seller-01','ACTIVE','2099-12-31');
+  `);
+  old.close();
+  const db = openClassroomDatabase(path);
+  const { contract, account } = buyerView(db);
+  assert.deepEqual(
+    { ...contract },
+    {
+      id: 'contract-01',
+      status: 'SUSPENDED',
+      expiresAt: '2099-01-23',
+      settlementBasis: 'LOADED_WEIGHT',
+    },
+  );
+  assert.equal(account.reservedFen, 8000000);
+  assert.equal(account.totalFen, 10000000);
+  assert.equal(
+    db.prepare("SELECT settlement_basis FROM contracts WHERE id='contract-b'").get()
+      .settlement_basis,
+    null,
+  );
+  assert.throws(
+    () => db.exec("UPDATE contracts SET settlement_basis='INVALID'"),
+    /CHECK constraint failed/,
+  );
+  db.exec("UPDATE contracts SET settlement_basis='UNLOADED_WEIGHT' WHERE id='contract-01'");
+  db.close();
+  const reopened = openClassroomDatabase(path);
+  t.after(() => reopened.close());
+  assert.equal(buyerView(reopened).contract.settlementBasis, 'UNLOADED_WEIGHT');
+});
+
+test('合同迁移中断时新增列、版本和原数据一起回滚', (t) => {
+  const { db: old, path } = openV2(t);
+  old.exec(
+    "CREATE TRIGGER block_change BEFORE UPDATE ON contracts BEGIN SELECT RAISE(ABORT,'blocked'); END;",
+  );
+  old.close();
+  assert.throws(() => openClassroomDatabase(path), /blocked/);
+  const db = new DatabaseSync(path);
+  t.after(() => db.close());
+  assert.equal(db.prepare('PRAGMA user_version').get().user_version, 2);
+  assert.ok(
+    !db
+      .prepare('PRAGMA table_info(contracts)')
+      .all()
+      .some((row) => row.name === 'settlement_basis'),
+  );
+  assert.equal(
+    db.prepare("SELECT expires_at FROM contracts WHERE id='contract-01'").get().expires_at,
+    '2099-12-31',
+  );
+});
 
 test('新课堂库提供真实目录和资格数组，主线路金额与两端点位清楚', (t) => {
   const db = openClassroomDatabase(':memory:');
@@ -104,7 +175,8 @@ test('升级旧课堂库时保留账户和 01 标识，重启不会重复写入'
   old.close();
 
   const upgraded = openClassroomDatabase(path);
-  assert.equal(upgraded.prepare('PRAGMA user_version').get().user_version, 2);
+  assert.equal(upgraded.prepare('PRAGMA user_version').get().user_version, classroomSchemaVersion);
+  assert.equal(buyerView(upgraded).contract.settlementBasis, 'LOADED_WEIGHT');
   assert.equal(buyerView(upgraded).account.reservedFen, 8000000);
   assert.equal(buyerView(upgraded).account.availableFen, 2000000);
   assert.equal(buyerView(upgraded).deliveryAddresses[0].code, 'DST-JS-001');
@@ -207,7 +279,7 @@ test('目录只读取有权查看的地点，停用源点不会出现在可选�
     ),
   );
   db.exec(
-    "INSERT INTO contracts VALUES ('contract-other', 'buyer-other', 'seller-01', 'ACTIVE', '2099-12-31')",
+    "INSERT INTO contracts (id, buyer_id, seller_id, status, expires_at) VALUES ('contract-other', 'buyer-other', 'seller-01', 'ACTIVE', '2099-12-31')",
   );
   const partial = readSetup(db, 'seller-01').routes.find(
     ({ id }) => id === 'route-without-coordinate-pair',

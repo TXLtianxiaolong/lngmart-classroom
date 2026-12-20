@@ -3,7 +3,7 @@ schema: spec-driven
 context: |
   这是易采气课堂项目。所有角色使用浏览器。卖家和运营共用后台 /，买家使用 H5 /buyer/。
   两个网页入口和 API 由同一服务提供，页面使用同源请求，后端连接本地 SQLite。
-  阅读 AGENTS.md、docs/development-standards.md 和当前规格。
+  阅读 AGENTS.md、engineering/development-standards.md 和当前规格。
   正文用中文，OpenSpec 结构标题、SHALL 或 MUST 及 WHEN、THEN 采用英文。
   行为按执行角色、记录归属、前置状态、成功结果与失败结果描述。
   课堂用预置数据查到企业、合同、地点、线路及零余额账户。买家 H5 默认打开资料页。

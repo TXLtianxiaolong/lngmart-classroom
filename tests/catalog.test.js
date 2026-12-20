@@ -5,7 +5,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { openClassroomDatabase } from '../server/database.js';
+import { classroomSchemaVersion, openClassroomDatabase } from '../server/database.js';
 import { createClassroomServer } from '../server/index.js';
 import { routeStatus } from '../web/features/location-display.js';
 
@@ -178,7 +178,7 @@ test('新库按角色新建两端和线路，编辑保留标识，重启按库�
     setup.routeDirectory.filter(({ id }) => id !== routeId),
     before.routeDirectory,
   );
-  assert.equal(db.prepare('PRAGMA user_version').get().user_version, 2);
+  assert.equal(db.prepare('PRAGMA user_version').get().user_version, classroomSchemaVersion);
 });
 
 test('只允许维护本人的可见资料，正文和查询参数不能伪造归属，隐藏线路不能改绑', async (t) => {

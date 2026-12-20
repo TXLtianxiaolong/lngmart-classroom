@@ -49,6 +49,7 @@ test('H5 使用同源地址和买家身份，余额与运营在同一份课堂�
     id: 'contract-01',
     status: '生效中',
     active: true,
+    settlementBasis: '按装结算',
     expiresOn: '2099-12-31',
   });
   assert.deepEqual(view.account, {
@@ -108,6 +109,20 @@ test('H5 使用同源地址和买家身份，余额与运营在同一份课堂�
     assert.equal(new Headers(options.headers).get('Authorization'), 'Bearer classroom-buyer');
     assert.equal(options.body, undefined);
   }
+});
+
+test('买家按合同约定展示结算方式，不根据合同编号推断条款', () => {
+  const data = buyerData();
+  for (const [settlementBasis, label] of [
+    ['LOADED_WEIGHT', '按装结算'],
+    ['UNLOADED_WEIGHT', '按卸结算'],
+    [null, '未约定'],
+    [undefined, '未约定'],
+  ]) {
+    const contract = { ...data.contract, settlementBasis };
+    assert.equal(toBuyerView({ ...data, contract }).contract.settlementBasis, label);
+  }
+  assert.equal(toBuyerView({ ...data, contract: null }).contract, null);
 });
 
 test('资料缺失与零余额分开，详情仅能匹配当前买家的可用收货地', () => {

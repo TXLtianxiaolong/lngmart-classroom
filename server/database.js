@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { addLocationDirectories } from './migrations/002-location-directories.js';
 
 const defaultDbPath = fileURLToPath(new URL('../data/classroom.sqlite', import.meta.url));
+export const classroomSchemaVersion = 3;
 
 function insertFoundationSeed(db, { buyer, seller, ops, identities, contract, account }) {
   db.prepare('INSERT INTO buyers (id, name, status) VALUES (?, ?, ?)').run(
@@ -46,15 +47,31 @@ function initializeDatabase(db) {
   db.exec('BEGIN IMMEDIATE');
   try {
     const { user_version: version } = db.prepare('PRAGMA user_version').get();
-    if (version < 2) {
+    if (version < classroomSchemaVersion) {
       const seed = JSON.parse(readFileSync(new URL('./seed.json', import.meta.url), 'utf8'));
       if (version === 0) {
         db.exec(readFileSync(new URL('./schema.sql', import.meta.url), 'utf8'));
         insertFoundationSeed(db, seed);
       }
       // Keep the schema changes, fixture enrichment and version marker in one transaction.
-      addLocationDirectories(db, seed, { fresh: version === 0 });
-      db.exec('PRAGMA user_version = 2');
+      if (version < 2) addLocationDirectories(db, seed, { fresh: version === 0 });
+      if (version < 3) {
+        db.exec(
+          readFileSync(
+            new URL('./migrations/003-contract-settlement.sql', import.meta.url),
+            'utf8',
+          ),
+        );
+        // The classroom example has an explicit agreement. Other contracts may have none.
+        const { id, buyerId, sellerId, settlementBasis } = seed.contract;
+        db.prepare(
+          `
+          UPDATE contracts SET settlement_basis = ?
+           WHERE id = ? AND buyer_id = ? AND seller_id = ? AND settlement_basis IS NULL
+        `,
+        ).run(settlementBasis, id, buyerId, sellerId);
+      }
+      db.exec(`PRAGMA user_version = ${classroomSchemaVersion}`);
     }
     db.exec('COMMIT');
   } catch (error) {

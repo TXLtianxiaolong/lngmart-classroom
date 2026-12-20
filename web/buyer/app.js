@@ -53,7 +53,13 @@ function qualifications(view) {
     ['企业审核', badge(view.buyerStatus, view.buyerApproved)],
     ['购销合同', contract ? badge(contract.status, contract.active) : '暂无合同'],
   ];
-  if (contract) fields.push(['合同编号', contract.id], ['到期日', contract.expiresOn]);
+  if (contract) {
+    fields.push(
+      ['合同编号', contract.id],
+      ['结算方式', contract.settlementBasis],
+      ['到期日', contract.expiresOn],
+    );
+  }
   return infoCard('采购资质', fields, 'building');
 }
 

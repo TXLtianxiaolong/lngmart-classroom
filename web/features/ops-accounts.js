@@ -1,4 +1,11 @@
-import { showBalance, element, searchableList, formatYuan, stateBadge } from '../ui.js';
+import {
+  showBalance,
+  element,
+  searchableList,
+  formatYuan,
+  settlementBasisLabel,
+  stateBadge,
+} from '../ui.js';
 
 function renderBalance(summary, rows) {
   summary.replaceChildren();
@@ -32,6 +39,7 @@ export function showOpsAccounts({ buyers, accounts }) {
       { key: 'name', label: '买家企业' },
       { key: 'review', label: '企业审核' },
       { key: 'contract', label: '购销合同' },
+      { key: 'settlementBasis', label: '结算方式' },
       { key: 'status', label: '账户状态' },
       { key: 'total', label: '总余额（元）', amount: true },
       { key: 'reserved', label: '冻结金额（元）', amount: true },
@@ -44,6 +52,7 @@ export function showOpsAccounts({ buyers, accounts }) {
         name: buyer.name,
         review: stateBadge(buyer.status, 'APPROVED', '已审核'),
         contract: contractBadge(buyer.contractStatus),
+        settlementBasis: buyer.contractStatus ? settlementBasisLabel(buyer.settlementBasis) : null,
         status: account ? stateBadge(account.status, 'ACTIVE', '正常') : '未开立',
         total: account ? formatYuan(account.totalFen) : null,
         reserved: account ? formatYuan(account.reservedFen) : null,

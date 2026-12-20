@@ -1,0 +1,847 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>一车 LNG 的旅程 · 交易、履约与结算</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      :root {
+        --ink: #102f3d;
+        --muted: #45616d;
+        --line: #cddbdc;
+        --teal: #00685e;
+        --mint: #e4f3ed;
+        --rust: #a24616;
+        --sand: #fff1df;
+        --soft: #f2f6f7;
+      }
+      body {
+        margin: 0;
+        background: #e3ebed;
+        color: var(--ink);
+        font:
+          16px/1.55 'PingFang SC',
+          'Microsoft YaHei',
+          sans-serif;
+        font-variant-numeric: tabular-nums;
+        print-color-adjust: exact;
+        -webkit-print-color-adjust: exact;
+      }
+      main {
+        max-width: 794px;
+        margin: auto;
+      }
+      article {
+        margin: 24px 0;
+        padding: 36px 45px 32px;
+        background: white;
+        box-shadow: 0 5px 30px #14384810;
+        display: flex;
+        flex-direction: column;
+      }
+      header,
+      footer,
+      .hrow {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+      header {
+        font-weight: 650;
+        letter-spacing: 1px;
+        border-bottom: 2px solid var(--ink);
+        padding-bottom: 12px;
+        font-size: 14px;
+        color: var(--teal);
+      }
+      header b {
+        font: 700 17px Arial;
+        letter-spacing: 2px;
+      }
+      footer {
+        font-size: 13px;
+        color: var(--muted);
+        border-top: 1px solid var(--line);
+        padding-top: 12px;
+        margin-top: 24px;
+      }
+      a {
+        color: var(--teal);
+        text-underline-offset: 3px;
+      }
+      h1,
+      h2,
+      h3,
+      p,
+      figure,
+      ol,
+      dl,
+      dd {
+        margin: 0;
+      }
+      h1 {
+        font:
+          800 35px/1.3 'Songti SC',
+          'STSong',
+          serif;
+        margin: 24px 0 9px;
+      }
+      h2 {
+        font-size: 21px;
+        line-height: 1.35;
+        margin: 23px 0 9px;
+      }
+      h3 {
+        font-size: 17px;
+      }
+      strong,
+      .price {
+        color: var(--teal);
+      }
+      em {
+        font-style: normal;
+        color: var(--rust);
+        font-weight: 650;
+      }
+      .lead {
+        color: var(--muted);
+        font-size: 16px;
+      }
+      .track {
+        display: flex;
+        list-style: none;
+        gap: 3px;
+        padding: 0;
+        margin: 19px 0 0;
+      }
+      .track li {
+        flex: 1;
+        text-align: center;
+        color: white;
+        background: var(--ink);
+        padding: 10px 0 10px 8px;
+        clip-path: polygon(
+          0 0,
+          calc(100% - 11px) 0,
+          100% 50%,
+          calc(100% - 11px) 100%,
+          0 100%,
+          11px 50%
+        );
+        font-weight: 600;
+      }
+      .track li:first-child {
+        clip-path: polygon(0 0, calc(100% - 11px) 0, 100% 50%, calc(100% - 11px) 100%, 0 100%);
+        padding-left: 0;
+      }
+      .track li:last-child {
+        background: var(--teal);
+      }
+      .note,
+      .offer,
+      .branch,
+      .formula {
+        padding: 14px 18px;
+        background: var(--mint);
+        margin-top: 12px;
+      }
+      .offer {
+        border-left: 4px solid var(--teal);
+      }
+      .offer b {
+        color: var(--teal);
+      }
+      .note {
+        border-left: 4px solid #c26120;
+        background: var(--sand);
+      }
+      .small {
+        font-size: 14px;
+        color: var(--muted);
+      }
+      p + p,
+      div > h3 + p {
+        margin-top: 5px;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        text-align: right;
+        margin: 11px 0;
+      }
+      th,
+      td {
+        padding: 8px 11px;
+        border-bottom: 1px solid var(--line);
+        font-weight: 450;
+      }
+      th {
+        background: var(--soft);
+        color: var(--muted);
+        font-weight: 600;
+        font-size: 15px;
+      }
+      th:first-child,
+      td:first-child {
+        text-align: left;
+      }
+      td:last-child {
+        font-weight: bold;
+        color: var(--teal);
+      }
+      dl {
+        margin-top: 5px;
+      }
+      dl > div {
+        display: grid;
+        grid-template-columns: 114px 1fr;
+        border-bottom: 1px solid var(--line);
+        padding: 10px 0;
+        align-items: baseline;
+      }
+      dt {
+        color: var(--teal);
+        font-weight: 650;
+      }
+      dl > div:last-child {
+        border: 0;
+      }
+      details {
+        margin-top: 10px;
+        background: var(--soft);
+        padding: 11px 15px;
+      }
+      summary {
+        font-weight: 600;
+        cursor: pointer;
+        color: var(--teal);
+      }
+      details p {
+        margin-top: 6px;
+      }
+      fieldset {
+        border: 0;
+        margin: 0;
+        padding: 0;
+        min-width: 0;
+      }
+      legend {
+        font-weight: 600;
+        float: left;
+        padding: 0 12px 0 0;
+        line-height: 38px;
+      }
+      .switch {
+        align-items: center;
+        margin: 15px 0 4px;
+      }
+      label {
+        cursor: pointer;
+        padding: 6px 14px;
+        display: inline-block;
+        background: var(--soft);
+        border-radius: 5px;
+        margin: 0 4px 5px 0;
+        color: var(--ink);
+      }
+      input {
+        position: absolute;
+        opacity: 0;
+      }
+      input:focus-visible + label {
+        outline: 3px solid #b05723;
+        outline-offset: 2px;
+      }
+      input:checked + label {
+        background: var(--teal);
+        color: white;
+      }
+      .cols {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 18px;
+      }
+      .branch {
+        margin: 0;
+        background: var(--soft);
+        border-top: 3px solid var(--line);
+      }
+      .branch h3 {
+        font-size: 19px;
+      }
+      .path {
+        text-align: center;
+        position: relative;
+        font-weight: 650;
+        background: var(--ink);
+        color: white;
+        padding: 12px;
+        margin-top: 16px;
+      }
+      .fork {
+        margin: 0 auto;
+        width: 52%;
+        height: 25px;
+        position: relative;
+        border-bottom: 2px solid var(--teal);
+      }
+      .fork:before {
+        content: '';
+        position: absolute;
+        left: 50%;
+        top: 0;
+        border-left: 2px solid var(--teal);
+        height: 100%;
+      }
+      .lanes {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 18px;
+      }
+      .lane {
+        margin-top: 21px;
+        position: relative;
+        background: var(--soft);
+        padding: 14px 19px 17px;
+        border-top: 4px solid var(--teal);
+      }
+      .lane:before {
+        position: absolute;
+        content: '';
+        height: 22px;
+        top: -26px;
+        left: 50%;
+        border-left: 2px solid var(--teal);
+      }
+      .lane h3 {
+        color: var(--teal);
+        font-size: 20px;
+      }
+      .lane p {
+        margin: 4px 0 8px;
+      }
+      .lane b {
+        display: block;
+        color: var(--teal);
+        padding-top: 9px;
+        border-top: 1px solid var(--line);
+      }
+      .lane:last-child {
+        border-color: var(--rust);
+        background: var(--sand);
+      }
+      .lane:last-child h3,
+      .lane:last-child b {
+        color: var(--rust);
+      }
+      .measure {
+        background: var(--ink);
+        color: white;
+        padding: 16px 18px;
+        margin-top: 14px;
+        display: grid;
+        grid-template-columns: 1fr auto 1fr;
+        gap: 15px;
+        align-items: center;
+        text-align: center;
+      }
+      .measure b {
+        font: 700 31px/1.4 Arial;
+        color: #a8f2d2;
+      }
+      .measure span {
+        display: block;
+      }
+      .measure .diff {
+        color: #ffce90;
+        font-size: 16px;
+      }
+      .formula {
+        display: flex;
+        align-items: center;
+        justify-content: space-around;
+        text-align: center;
+        font-weight: 600;
+      }
+      .formula b {
+        display: block;
+        font-size: 24px;
+        color: var(--teal);
+      }
+      .end {
+        margin-bottom: 20px;
+      }
+      @media screen {
+        #pickup:checked ~ .result .send,
+        #delivery:checked ~ .result .pick {
+          display: none;
+        }
+        #pickup:checked ~ .lanes .lane:first-child {
+          box-shadow: inset 0 0 0 2px var(--teal);
+        }
+        #delivery:checked ~ .lanes .lane:last-child {
+          box-shadow: inset 0 0 0 2px var(--rust);
+        }
+
+        #byLoad:checked ~ .cols .load,
+        #byUnload:checked ~ .cols .unload {
+          border-color: var(--teal);
+          background: var(--mint);
+        }
+        #byLoad:checked ~ .result .unload,
+        #byUnload:checked ~ .result .load {
+          display: none;
+        }
+        .result {
+          margin-top: 11px;
+          font-weight: 600;
+          color: var(--teal);
+        }
+      }
+      @media screen and (max-width: 650px) {
+        article {
+          margin: 0 0 14px;
+          padding: 23px 17px;
+        }
+        h1 {
+          font-size: 27px;
+        }
+        h2 {
+          font-size: 19px;
+        }
+        header {
+          font-size: 12px;
+        }
+        header b {
+          font-size: 14px;
+        }
+        .track {
+          flex-direction: column;
+          gap: 3px;
+        }
+        .track li,
+        .track li:first-child {
+          clip-path: polygon(0 0, 100% 0, 100% calc(100% - 7px), 50% 100%, 0 calc(100% - 7px));
+          padding: 5px 0 9px;
+          font-size: 15px;
+        }
+        .cols,
+        .lanes {
+          grid-template-columns: 1fr;
+          gap: 9px;
+        }
+        .lane {
+          margin-top: 0;
+        }
+        .lane:before,
+        .fork {
+          display: none;
+        }
+        .path {
+          margin-bottom: 9px;
+        }
+        table {
+          font-size: 14px;
+        }
+        th,
+        td {
+          padding: 7px 3px;
+        }
+        th {
+          font-size: 13px;
+        }
+        dl > div {
+          grid-template-columns: 1fr;
+          gap: 3px;
+        }
+        .note,
+        .offer,
+        .branch,
+        .formula,
+        .lane {
+          padding: 12px;
+        }
+        .formula {
+          font-size: 14px;
+        }
+        .formula b {
+          font-size: 19px;
+        }
+        .measure {
+          padding: 14px 9px;
+          gap: 9px;
+          font-size: 13px;
+        }
+        .measure b {
+          font-size: 25px;
+        }
+        .measure .diff {
+          font-size: 13px;
+        }
+        legend {
+          float: none;
+          display: block;
+        }
+        .switch {
+          font-size: 15px;
+        }
+      }
+      @page {
+        size: A4;
+        margin: 0;
+      }
+      @media print {
+        .switch.ways {
+          margin: 0;
+        }
+        .ways .path {
+          margin-top: 12px;
+        }
+        .ways .lane {
+          padding: 10px 16px 12px;
+        }
+        .ways .fork {
+          height: 18px;
+        }
+
+        h1 {
+          margin-top: 18px;
+        }
+        h2 {
+          margin: 17px 0 7px;
+        }
+        .note,
+        .offer,
+        .formula {
+          padding: 11px 16px;
+          margin-top: 9px;
+        }
+        dl > div {
+          padding: 8px 0;
+        }
+        table {
+          margin: 8px 0;
+        }
+        th,
+        td {
+          padding: 6px 11px;
+        }
+        .end {
+          margin-bottom: 12px;
+        }
+        .track {
+          margin-top: 15px;
+        }
+        article:first-child h2 {
+          margin-top: 14px;
+        }
+        article:first-child dl > div {
+          padding: 6px 0;
+        }
+
+        body {
+          background: white;
+        }
+        article {
+          margin: 0;
+          box-shadow: none;
+          min-height: 296mm;
+          padding: 10mm 12mm 9mm;
+          break-after: page;
+        }
+        article:last-child {
+          break-after: auto;
+        }
+        article > * {
+          flex-shrink: 0;
+        }
+        footer {
+          margin-top: auto;
+        }
+        details,
+        .switch legend,
+        label,
+        input,
+        .result {
+          display: none !important;
+        }
+        .branch {
+          background: var(--mint);
+          border-color: var(--teal);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <article>
+        <header><span>易采气课堂　/　LNG 现货采购　·　交易</span><b>01 / 03</b></header>
+        <h1>一车气送到站，哪家更便宜？</h1>
+        <p class="lead">小王为太仓加气站买 20 吨液化天然气（LNG），要求下午 4 点前送到。</p>
+        <ol class="track" aria-label="交易流程">
+          <li>卖家报价</li>
+          <li>买家选价</li>
+          <li>运营核款</li>
+          <li>买家下单</li>
+          <li>卖家接单</li>
+        </ol>
+        <h2>一张报价单，写清供货条件</h2>
+        <p>卖家核实货源、可供量和交期，把交易条件写成报价单发给买家。</p>
+        <div class="offer">
+          <div class="hrow"><b>卖家甲　·　启海接收站装货</b><span>今日 12 点前有效</span></div>
+          <p>LNG 可供 20 吨，出厂价 3,800 元/吨。可自提，也可配送到太仓站。</p>
+          <p>配送运费另计，下午 4 点前可送达。</p>
+        </div>
+        <h2>买家先看能不能送，再比到站价</h2>
+        <p>按站点、时间和吨数查有效报价。先看能否按时送足，再比送到同一站的总价。</p>
+        <table>
+          <thead>
+            <tr>
+              <th>货源</th>
+              <th>出厂价</th>
+              <th>线路运价</th>
+              <th>到站价</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>甲 · 启海</td>
+              <td>3,800</td>
+              <td>200</td>
+              <td>4,000</td>
+            </tr>
+            <tr>
+              <td>乙 · 另一货源</td>
+              <td>3,750</td>
+              <td>300</td>
+              <td>4,050</td>
+            </tr>
+          </tbody>
+        </table>
+        <p class="small">单位为元/吨。两家都能按时送达，服务费为零。到站价已含运费，只加一次。</p>
+        <div class="note">
+          <em>小王选甲。</em> 乙的气价更低，运费却更高。选甲每吨省 50 元，20 吨省 1,000 元。
+        </div>
+        <h2>运费从哪里来？</h2>
+        <p>
+          出厂价是装货地的气价。向承运方说明装货地和收货地，按线路询价。里程、可用车辆都会影响运价。换站要重新核价，自提另算车费。
+        </p>
+        <dl>
+          <div>
+            <dt>每吨到站价</dt>
+            <dd>出厂价 + 每吨运费 = 3,800 + 200 = <strong>4,000 元/吨</strong></dd>
+          </div>
+          <div>
+            <dt>这趟运费</dt>
+            <dd>启海到太仓约定按吨计，200 元/吨 × 20 吨 = <strong>4,000 元</strong></dd>
+          </div>
+          <div>
+            <dt>预计货款</dt>
+            <dd>到站价 4,000 元/吨 × 20 吨 = <strong>80,000 元</strong></dd>
+          </div>
+        </dl>
+        <h2>下单前，还要核实哪笔钱？</h2>
+        <p>
+          本例先备款。买家打款，平台运营凭付款单号核实到账金额，登记到企业账户。小王确认报价仍有效、站点与交期合适、可用余额够付
+          80,000 元。
+        </p>
+        <p class="end">
+          <strong>下单</strong
+          >是买家按报价提出采购要求。卖家核实货源和运力，<strong>接单</strong>才表示答应供货。
+        </p>
+        <details>
+          <summary>同城换一个站，为什么还要核价？</summary>
+          <p>
+            同一座城市也可能有不同的卸货点。原来的运输报价只覆盖约定线路，还要核实新站能否送达、何时能到。
+          </p>
+        </details>
+        <footer>
+          <span>课堂假设 · 价格仅作演算</span
+          ><span
+            >对照　<a href="https://www.chinacqpgx.com/gsgg/shownews?id=17072">资源点与站点运价</a
+            >　<a href="https://www.chinacqpgx.com/hy/shownews?id=2398">运距与运力</a></span
+          >
+        </footer>
+      </article>
+      <article>
+        <header><span>易采气课堂　/　LNG 现货采购　·　履约</span><b>02 / 03</b></header>
+        <h1>同一车气，在哪里交完货？</h1>
+        <p class="lead">
+          <strong>履约</strong>就是兑现约定。卖家接单后，要按约交货，留下能核对的凭证。
+        </p>
+        <fieldset class="switch ways">
+          <legend>切换交货方式</legend>
+          <input id="pickup" type="radio" name="method" /><label for="pickup">自提</label>
+          <input id="delivery" type="radio" name="method" checked /><label for="delivery"
+            >配送</label
+          >
+          <div class="path">卖家接单　→　按约派车、报备　→　启海接收站装货</div>
+          <div class="fork" aria-hidden="true"></div>
+          <div class="lanes">
+            <section class="lane">
+              <h3>自提　·　买家派车</h3>
+              <p>买家安排车辆到启海提气，负责后程运输。卖家留存装货磅单和铅封照片。</p>
+              <b>启海装完即交货，不等太仓卸货。</b>
+            </section>
+            <section class="lane">
+              <h3>配送　·　卖家派车</h3>
+              <p>卖家可委托承运企业，装完还要送到太仓站。买家验封、卸货、过磅。</p>
+              <b>在约定的收货站完成交接。</b>
+            </section>
+          </div>
+          <p class="result">
+            <span class="pick">买家派车，卖家在启海交货。此后双方仍要核对凭证与货款。</span
+            ><span class="send">小王选配送，卖家要把气送到太仓站，双方在那里交接。</span>
+          </p>
+        </fieldset>
+        <h2>自提和配送，装货前都要报备</h2>
+        <p>派车方向启海报备提货订单对应的人和车。</p>
+        <div class="formula"><span>车牌号</span><span>司机姓名</span><span>司机手机号</span></div>
+        <p class="small" style="margin-top: 9px">
+          本例中，未报备或到场人车不符，门岗不放行。实际场站还要按规定核验资质等。
+        </p>
+        <h2>跟着小王这单配送，核对两地记录</h2>
+        <dl>
+          <div>
+            <dt>启海 · 装货</dt>
+            <dd>
+              启海接收站是本单的货源地和装货地。装前、装后各称一次，留装货磅单。装好后加铅封，拍照并记下封号。
+            </dd>
+          </div>
+          <div>
+            <dt>途中 · 运输</dt>
+            <dd>本单的收货地是太仓加气站，也就是卸货地。其他订单也可能送到工厂的用气点。</dd>
+          </div>
+          <div>
+            <dt>太仓 · 卸货</dt>
+            <dd>
+              卸前核对铅封是否完好、编号与照片是否一致。卸前、卸后分别称重，留卸货磅单和签收记录。
+            </dd>
+          </div>
+        </dl>
+        <div class="note">
+          <em>看铅封查异常，看磅单核重量。</em>
+          带编号的防拆封签能帮助发现途中偷液、换液的风险。破损或号码不符，先留证复核。封签完好仍要称重。
+        </div>
+        <h2>三张单，分别看什么？</h2>
+        <div class="cols end" style="grid-template-columns: repeat(3, 1fr); gap: 10px">
+          <div>
+            <strong>订单</strong>
+            <p>约好买多少</p>
+          </div>
+          <div>
+            <strong>运单</strong>
+            <p>谁运、从哪到哪</p>
+          </div>
+          <div>
+            <strong>磅单</strong>
+            <p>实际称了多重</p>
+          </div>
+        </div>
+        <details>
+          <summary>临时换了一辆车，原报备还能用吗？</summary>
+          <p>先联系派车方，按装货地要求更新人车资料、重新核验。订单号相同也不能替代人车核对。</p>
+        </details>
+        <footer>
+          <span>课堂案例 · 两种交货约定</span
+          ><span
+            >对照　<a href="https://www.chinacqpgx.com/gsgg/shownews?id=12582">提气计划表</a>　<a
+              href="https://www.chinacqpgx.com/gsgg/shownews?id=17004"
+              >装车磅单与封记</a
+            ></span
+          >
+        </footer>
+      </article>
+      <article>
+        <header><span>易采气课堂　/　LNG 现货采购　·　交割与结算</span><b>03 / 03</b></header>
+        <h1>装了 20 吨，收了 19.9 吨，按几吨算？</h1>
+        <p class="lead">视频里装卸都是 20 吨，货款 80,000 元。现在只改卸货磅单，看看哪一步会变。</p>
+        <ol class="track" aria-label="核对顺序">
+          <li>核对同一车</li>
+          <li>确认交割</li>
+          <li>算应付货款</li>
+          <li>查实际扣款</li>
+        </ol>
+        <h2>先对货　·　这车实际交了多少？</h2>
+        <p>
+          卖家交装货凭证，买家拿出验封、卸货和签收记录。按订单号、车次、车牌和时间核对。双方确认交付结果，叫作<strong>交割</strong>。自提按装货地凭证核对。
+        </p>
+        <div class="measure">
+          <div>
+            启海 · 装货磅单<span><b>20</b> 吨</span><span>装后车重 − 装前车重</span>
+          </div>
+          <div class="diff">相差 0.1 吨</div>
+          <div>
+            太仓 · 卸货磅单<span><b>19.9</b> 吨</span><span>卸前车重 − 卸后车重</span>
+          </div>
+        </div>
+        <h2>再算钱　·　合同认哪张单？</h2>
+        <p>
+          <strong>结算</strong
+          >是算清应付金额。先查合同认哪张单、允许差多少、超差怎么办。若有争议，先复核。双方确认结算量后，按约定时间结算。
+        </p>
+        <fieldset class="switch">
+          <legend>切换合同约定</legend>
+          <input id="byLoad" type="radio" name="weight" checked /><label for="byLoad"
+            >按装货量</label
+          >
+          <input id="byUnload" type="radio" name="weight" /><label for="byUnload">按实收量</label>
+          <div class="cols">
+            <div class="branch load">
+              <h3>按装货凭证</h3>
+              <p>20 吨 × 4,000 元/吨</p>
+              <strong style="font-size: 24px">80,000 元</strong>
+            </div>
+            <div class="branch unload">
+              <h3>按卸货磅单</h3>
+              <p>19.9 吨 × 4,000 元/吨</p>
+              <strong style="font-size: 24px">79,600 元</strong>
+            </div>
+          </div>
+          <p class="result">
+            <span class="load">按装货量算，与原预算相同。</span
+            ><span class="unload">按实收量算，比原预算少 400 元。</span>
+          </p>
+        </fieldset>
+        <p class="small" style="margin-top: 10px">
+          两种结果差 400
+          元。此处暂不计允许偏差，气款和运费按同一吨数结算。仅凭两张磅单无法选定一种。
+        </p>
+        <h2>最后查账　·　下单就扣款了吗？</h2>
+        <p>
+          下单成功只说明订单已提交。可以预付后补差，也可以先供后付。<br /><strong
+            >何时扣款看付款约定，实际扣了多少看流水。</strong
+          >
+        </p>
+        <dl>
+          <div>
+            <dt>到账</dt>
+            <dd>运营核实来款并入账。假设总余额和可用余额都是 80,000 元。</dd>
+          </div>
+          <div>
+            <dt>冻结</dt>
+            <dd>暂时占用额度。若全部冻结，可用余额为零，账上仍有 80,000 元。解冻后恢复可用。</dd>
+          </div>
+          <div>
+            <dt>扣款</dt>
+            <dd>总余额实际减少。运营按订单号查扣款时间、次数和金额，与结算单核对。</dd>
+          </div>
+        </dl>
+        <footer>
+          <span>课堂演算 · 以具体合同为准</span
+          ><span
+            >对照　<a href="https://www.chinacqpgx.com/gsgg/shownews?id=17072">按装车单</a>　<a
+              href="https://www.shpgx.com/html/jygg/20241203/7119.html"
+              >按到站磅单</a
+            >　<a href="https://www.chinacqpgx.com/gsgg/shownews?id=14597">预付补差</a></span
+          >
+        </footer>
+      </article>
+    </main>
+  </body>
+</html>

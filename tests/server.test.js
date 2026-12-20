@@ -53,6 +53,9 @@ test('three roles query the same teaching scenario with role-specific fields', a
     ]);
     assert.equal(buyer.buyer.id, 'buyer-01');
     assert.equal(buyer.contract.status, 'ACTIVE');
+    assert.equal(buyer.contract.settlementBasis, 'LOADED_WEIGHT');
+    assert.equal(ops.buyers[0].settlementBasis, buyer.contract.settlementBasis);
+    assert.ok(!JSON.stringify(seller).includes('settlementBasis'));
     assert.equal(buyer.deliveryAddresses[0].status, 'APPROVED');
     assert.equal(seller.sourceSites[0].id, 'source-01');
     assert.equal(seller.routes[0].deliveryAddressId, undefined);

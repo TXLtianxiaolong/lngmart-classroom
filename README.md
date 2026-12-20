@@ -5,7 +5,7 @@
 ## 上课从这里开始
 
 1. **[行业知识](docs/lng-research/README.md)**　观看《一车气的旅程》，试着画出卖家、买家和平台运营之间的交接。
-2. **[学生任务卡](docs/student-tasks/README.md)**　从发价开始，按六段任务开发，用同一笔订单核对履约与结算。
+2. **[学生任务卡](docs/student-tasks/README.md)**　先完成卖家发价、买家查价，再按顺序完成其余五项功能。
 
 ## 启动本地环境
 
@@ -24,7 +24,7 @@ pnpm dev
 
 ## 开始开发
 
-打开仓库根目录，让 AI 先读 [AGENTS.md](AGENTS.md) 和[学生任务卡](docs/student-tasks/README.md)。第一项任务是让卖家发布一条报价，买家在 H5 查到。先用 OpenSpec 确认需求、角色和验收条件，再开始写代码。
+打开仓库根目录，让 AI 先读 [AGENTS.md](AGENTS.md) 和[学生任务卡](docs/student-tasks/README.md)。页面、源码和测试入口见[开发指引](engineering/development-standards.md#按任务查找开发入口)。
 
 ---
 

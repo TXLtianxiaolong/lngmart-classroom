@@ -1,0 +1,7 @@
+interface:
+  display_name: "复杂业务需求评审"
+  short_description: "从流程、数据、状态和异常四个角度审查需求，合并为一页决策清单"
+  default_prompt: "用 $review-business-requirements 评审我提供的业务需求和流程图，只列出最需要我决定的问题、证据和建议。"
+
+policy:
+  allow_implicit_invocation: false

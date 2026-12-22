@@ -1,0 +1,7 @@
+interface:
+  display_name: "产品验收"
+  short_description: "先试用产品，再核对验收标准，区分用户受阻、已确认缺陷和待核实事项"
+  default_prompt: "用 $check-product-delivery 从用户角度验收这个功能，先试用再核对原标准，告诉我能交付到哪一步、有什么证据、怎样复验。"
+
+policy:
+  allow_implicit_invocation: false

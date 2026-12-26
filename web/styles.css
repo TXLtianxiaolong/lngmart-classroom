@@ -66,7 +66,7 @@ a {
   color: inherit;
 }
 :focus-visible {
-  outline: 3px solid #487bef;
+  outline: 3px solid var(--color-focus-ring);
   outline-offset: 3px;
 }
 ::selection {
@@ -369,7 +369,7 @@ a {
 input,
 textarea,
 select {
-  border: 1px solid #d5deea;
+  border: 1px solid var(--color-control-border);
   background-color: white;
   min-height: 38px;
   border-radius: var(--radius-control);
@@ -401,7 +401,7 @@ select {
 input:hover,
 textarea:hover,
 select:hover {
-  border-color: #a6b5ce;
+  border-color: var(--color-control-border-hover);
 }
 input:focus,
 textarea:focus,
@@ -494,6 +494,29 @@ input:disabled {
 }
 .badge.positive::before {
   background: #11a56c;
+}
+.badge.order-status-fulfillment {
+  color: var(--color-success);
+}
+.badge.order-status-fulfillment::before {
+  background: #11a56c;
+}
+.badge.order-status-pending,
+.badge.order-status-confirm {
+  color: var(--color-accent);
+}
+.badge.order-status-pending::before,
+.badge.order-status-confirm::before {
+  background: var(--color-accent);
+}
+.badge.order-status-accepted {
+  color: #1c4e9c;
+}
+.badge.order-status-accepted::before {
+  background: #1c4e9c;
+}
+.badge.order-status-cancelled {
+  color: var(--color-muted);
 }
 .balance-heading .badge,
 .page-meta .badge {
@@ -768,6 +791,19 @@ input:disabled {
 }
 .form-result[data-kind='error'] {
   color: var(--color-danger);
+}
+.form-result[data-kind='success'] {
+  color: var(--color-success);
+}
+.quote-form-heading {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 18px;
+}
+.form-hint,
+.list-hint {
+  color: var(--color-muted);
+  font-size: 13px;
 }
 @media (max-width: 1150px) {
   .balances > div {
@@ -1192,5 +1228,41 @@ input:disabled {
   }
   .setup-actions .button {
     padding-inline: 10px;
+  }
+}
+
+.cell-stack {
+  display: grid;
+  gap: 2px;
+  justify-items: end;
+}
+.cell-stack-detail {
+  color: var(--color-muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+.list-banner {
+  margin: 0 0 14px;
+}
+.list-banner[data-kind] {
+  padding: 10px 14px;
+  border-radius: var(--radius-control);
+}
+.list-banner[data-kind='error'] {
+  background: var(--color-danger-surface);
+}
+.list-banner[data-kind='success'] {
+  background: var(--color-success-surface);
+}
+
+.field-error {
+  margin: 0;
+  font-size: 12px;
+  color: var(--color-danger);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .status-panel[data-kind='loading']::before {
+    animation: none;
   }
 }

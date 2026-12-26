@@ -185,12 +185,38 @@ export function searchableList({
   if (persistFilters) applyFilters();
   return [panel];
 }
+let fieldErrorSequence = 0;
+
 export function formField(label, control, attributes = {}) {
   const field = element('label', undefined, 'form-field');
   const labelText = element('span', label, 'field-label');
   Object.assign(control, attributes);
-  field.append(labelText, control);
+  const error = element('p', undefined, 'field-error');
+  fieldErrorSequence += 1;
+  error.id = 'field-error-' + fieldErrorSequence;
+  error.hidden = true;
+  field.append(labelText, control, error);
   return field;
+}
+
+export function setFieldError(control, message) {
+  const error = control.closest('.form-field')?.querySelector('.field-error');
+  if (!error) return;
+  if (message) {
+    error.textContent = message;
+    error.hidden = false;
+    control.setAttribute('aria-invalid', 'true');
+    control.setAttribute('aria-describedby', error.id);
+  } else {
+    error.textContent = '';
+    error.hidden = true;
+    control.removeAttribute('aria-invalid');
+    control.removeAttribute('aria-describedby');
+  }
+}
+
+export function canAutofocus() {
+  return globalThis.matchMedia?.('(pointer: fine)').matches === true;
 }
 
 export function choice(options, placeholder, name) {

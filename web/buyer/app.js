@@ -10,10 +10,16 @@ import {
   regionLabel,
 } from '../features/location-display.js';
 import { findAddress, readBuyerProfile } from './profile.js';
+import { renderOrders } from '../trade/orders.js';
+import { api } from '../trade/client.js';
 
 const tabs = {
-  quotes: { title: '采购报价', icon: 'tag', pending: true },
-  orders: { title: '我的订单', icon: 'order', pending: true },
+  quotes: {
+    title: '采购报价',
+    icon: 'tag',
+    render: async (data, options) => (await import('../trade/quotes.js')).purchase(data, options),
+  },
+  orders: { title: '我的订单', icon: 'order', render: renderOrders },
   profile: { title: '买家资料', icon: 'person' },
 };
 const params = new URLSearchParams(location.search);
@@ -122,6 +128,18 @@ function renderAddress(view, signal) {
   const panels = element('div', undefined, 'profile-sections');
   panels.append(facts, mapCard({ title: '收货地地图', points: [point], signal }));
   content.replaceChildren(panels);
+  import('../trade/quotes.js')
+    .then(({ contactCard }) => {
+      if (!signal.aborted)
+        facts.after(contactCard(address.id, view.catalogWritable, buyerOptions(signal)));
+    })
+    .catch(() => {
+      if (!signal.aborted) facts.append(element('p', '联系人加载失败，请刷新重试。'));
+    });
+}
+
+function buyerOptions(signal) {
+  return { signal, headers: { Authorization: 'Bearer classroom-buyer' } };
 }
 
 let current;
@@ -136,6 +154,14 @@ async function load() {
   status.textContent = '正在读取买家资料…';
   content.replaceChildren(status);
   try {
+    if (tab.render) {
+      const options = buyerOptions(request.signal);
+      const data = await api(options, '/bootstrap');
+      if (data?.identity?.role !== 'buyer') throw new Error('身份不匹配，请重新加载。');
+      const blocks = await tab.render(data, options);
+      if (!request.signal.aborted) content.replaceChildren(...blocks);
+      return;
+    }
     const view = await readBuyerProfile({ signal: request.signal });
     if (request.signal.aborted) return;
     if (detail) renderAddress(view, request.signal);
@@ -161,14 +187,14 @@ if (detail) {
   back.append(icon('chevron'));
   back.hidden = false;
 }
-if (tab.pending) {
-  title.after(element('span', '待实现', 'badge'));
-} else {
-  refresh.prepend(icon('refresh', 16));
-  refresh.hidden = false;
-  refresh.addEventListener('click', load);
-  window.addEventListener('pageshow', (event) => {
-    if (event.persisted) load();
-  });
-  load();
-}
+window.addEventListener('pagehide', () => {
+  current?.abort();
+  content.replaceChildren();
+});
+refresh.prepend(icon('refresh', 16));
+refresh.hidden = false;
+refresh.addEventListener('click', load);
+window.addEventListener('pageshow', (event) => {
+  if (event.persisted) load();
+});
+load();

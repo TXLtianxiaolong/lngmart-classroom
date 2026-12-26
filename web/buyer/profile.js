@@ -110,8 +110,12 @@ export function toBuyerView(payload) {
       expiresOn: contract.status === 'INVALID' ? '待核对' : contract.expiresAt.slice(0, 10),
     },
     account: account && {
-      active: account.status === 'ACTIVE',
-      status: account.status === 'ACTIVE' ? '正常' : statusLabel(account.status),
+      active: account.status === 'ACTIVE' && !payload.fundsRestricted,
+      status: payload.fundsRestricted
+        ? '暂停新增占用'
+        : account.status === 'ACTIVE'
+          ? '正常'
+          : statusLabel(account.status),
       total: formatYuan(account.totalFen),
       reserved: formatYuan(account.reservedFen),
       available: formatYuan(account.availableFen),

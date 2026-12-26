@@ -9,6 +9,10 @@ export default [
     languageOptions: { globals: globals.node },
   },
   {
+    files: ['tests/browser/**/*.js'],
+    languageOptions: { globals: { document: 'readonly', window: 'readonly' } },
+  },
+  {
     files: ['web/**/*.js'],
     languageOptions: { globals: globals.browser },
   },

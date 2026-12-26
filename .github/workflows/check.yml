@@ -19,3 +19,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
+      - name: Run browser transactions
+        run: pnpm test:e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome

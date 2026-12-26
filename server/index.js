@@ -8,6 +8,9 @@ import { CatalogError, setupSeller, writeCatalog } from './catalog.js';
 import { findIdentity, readBootstrap, readSetup } from './bootstrap.js';
 import { openClassroomDatabase } from './database.js';
 import { createGeocoder } from './geocode.js';
+import { tradeRequest } from './trade/http.js';
+import { scan } from './trade/deadlines.js';
+import { restricted } from './trade/funds.js';
 
 const index = { file: 'index.html', type: 'text/html; charset=utf-8' };
 const buyerIndex = { file: 'buyer/index.html', type: 'text/html; charset=utf-8' };
@@ -23,6 +26,10 @@ const staticFiles = new Map([
   ['/index.html', index],
   ['/tokens.css', { file: 'tokens.css', type: 'text/css; charset=utf-8' }],
   ['/styles.css', { file: 'styles.css', type: 'text/css; charset=utf-8' }],
+  ...['trade/trade.css', 'trade/orders.css'].map((file) => [
+    '/' + file,
+    { file, type: 'text/css; charset=utf-8' },
+  ]),
   ['/directory.css', { file: 'directory.css', type: 'text/css; charset=utf-8' }],
   ['/assets/brand.svg', { file: 'brand.svg', type: 'image/svg+xml' }],
   ['/assets/terminal.png', { file: 'assets/terminal.png', type: 'image/png' }],
@@ -55,6 +62,15 @@ const staticFiles = new Map([
     'features/sources.js',
     'features/routes.js',
     'features/ops-accounts.js',
+    'trade/client.js',
+    'trade/components.js',
+    'trade/quotes.js',
+    'trade/orders.js',
+    'trade/order-actions.js',
+    'trade/order-details.js',
+    'trade/order-ui.js',
+    'trade/deposits.js',
+    'trade/ledger.js',
   ].map((file) => ['/' + file, { file, type: 'text/javascript; charset=utf-8' }]),
 ]);
 
@@ -106,6 +122,10 @@ async function handleRequest(db, request, response, settings) {
       return sendError(response, error.status, error.code, error.message);
     }
   }
+  if (path.startsWith('/api/')) {
+    const result = await tradeRequest(db, request, settings, path);
+    if (result) return sendJson(response, result.status, result.data, result.headers);
+  }
   const asset = staticFiles.get(path);
   if (!asset && !['/api/bootstrap', '/api/health', '/api/geocode'].includes(path)) {
     sendError(response, 404, 'NOT_FOUND', '没有找到这个地址。');
@@ -128,6 +148,8 @@ async function handleRequest(db, request, response, settings) {
       });
       return;
     }
+    if (data.identity.role === 'ops' && data.identity.subjectId !== 'ops-01')
+      return sendError(response, 403, 'FORBIDDEN', '当前运营身份无权查看课堂账户。');
     const catalogWritable = !settings.readOnly && ['buyer', 'seller'].includes(data.identity.role);
     if (path === '/api/geocode') {
       if (!catalogWritable)
@@ -144,7 +166,15 @@ async function handleRequest(db, request, response, settings) {
         );
       return sendJson(response, 200, result);
     }
-    sendJson(response, 200, { ...data, catalogWritable });
+    if (data.identity.role === 'buyer')
+      data.fundsRestricted = restricted(db, data.identity.subjectId);
+    if (data.identity.role === 'ops') {
+      data.restrictedBuyerIds = db
+        .prepare("SELECT DISTINCT buyer_id FROM fund_reviews WHERE status <> 'CLOSED'")
+        .all()
+        .map((row) => row.buyer_id);
+    }
+    sendJson(response, 200, { ...data, catalogWritable, tradeWritable: !settings.readOnly });
     return;
   }
 
@@ -159,10 +189,24 @@ async function handleRequest(db, request, response, settings) {
   }
 }
 
-export function createClassroomServer({ dbPath, setupKey, readOnly = false, geocode } = {}) {
+export function createClassroomServer({
+  dbPath,
+  setupKey,
+  readOnly = false,
+  geocode,
+  now = Date.now,
+  acceptMinutes = 30,
+  remindMinutes = 30,
+  escalateMinutes = 60,
+  scanInterval = 15000,
+} = {}) {
   const db = openClassroomDatabase(dbPath);
   const settings = {
     readOnly,
+    now,
+    acceptMinutes,
+    remindMinutes,
+    escalateMinutes,
     geocode: createGeocoder(geocode),
     // A classroom identity can never double as the private setup credential.
     setupKey: !readOnly && setupKey && !findIdentity(db, 'Bearer ' + setupKey) ? setupKey : null,
@@ -177,7 +221,29 @@ export function createClassroomServer({ dbPath, setupKey, readOnly = false, geoc
       }
     });
   });
-  server.once('close', () => db.close());
+  server.db = db;
+  server.scanDeadlines = () => scan(db, settings);
+  let timer;
+  if (!readOnly) {
+    try {
+      server.scanDeadlines();
+    } catch (error) {
+      db.close();
+      throw error;
+    }
+    timer = setInterval(() => {
+      try {
+        server.scanDeadlines();
+      } catch (error) {
+        console.error('交易时限检查失败，下次重试。', error);
+      }
+    }, scanInterval);
+    timer.unref();
+  }
+  server.once('close', () => {
+    clearInterval(timer);
+    db.close();
+  });
   return server;
 }
 

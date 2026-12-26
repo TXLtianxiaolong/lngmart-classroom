@@ -1,0 +1,747 @@
+{
+  "os": "win32",
+  "node": "v24.15.0",
+  "main": {
+    "browser": "159.0.8154.113",
+    "checks": [
+      "seller 1440 empty, keyboard, error, retry, loading",
+      "buyer 1440 empty, keyboard, error, retry, loading",
+      "ops 1440 empty, keyboard, error, retry, loading",
+      "seller 390 empty, keyboard, error, retry, loading",
+      "buyer 390 empty, keyboard, error, retry, loading",
+      "ops 390 empty, keyboard, error, retry, loading",
+      "seller past invalid, publish 4800, reload",
+      "zero balance, 4800+200, station changed and restored",
+      "MAIN-A 120000",
+      "order D-B541F802181E45 100000 held, station contact unchanged",
+      "contact, start, load, dispatch, fulfill, confirm and settle",
+      "paid one order, one quote, one settlement, two widths.",
+      "restart one order, one quote, one settlement, two widths."
+    ],
+    "errors": [],
+    "open": {
+      "id": "account-01",
+      "buyerId": "buyer-01",
+      "buyerName": "课堂买家 A",
+      "status": "ACTIVE",
+      "totalFen": 0,
+      "reservedFen": 0,
+      "availableFen": 0
+    },
+    "deposit": {
+      "id": "account-01",
+      "buyerId": "buyer-01",
+      "buyerName": "课堂买家 A",
+      "status": "ACTIVE",
+      "totalFen": 12000000,
+      "reservedFen": 0,
+      "availableFen": 12000000
+    },
+    "orderId": "D-B541F802181E45",
+    "held": {
+      "id": "account-01",
+      "buyerId": "buyer-01",
+      "buyerName": "课堂买家 A",
+      "status": "ACTIVE",
+      "totalFen": 12000000,
+      "reservedFen": 10000000,
+      "availableFen": 2000000
+    },
+    "confirmed": {
+      "id": "account-01",
+      "buyerId": "buyer-01",
+      "buyerName": "课堂买家 A",
+      "status": "ACTIVE",
+      "totalFen": 12000000,
+      "reservedFen": 10000000,
+      "availableFen": 2000000
+    },
+    "settled": {
+      "id": "account-01",
+      "buyerId": "buyer-01",
+      "buyerName": "课堂买家 A",
+      "status": "ACTIVE",
+      "totalFen": 2000000,
+      "reservedFen": 0,
+      "availableFen": 2000000
+    },
+    "rechecked": {
+      "id": "account-01",
+      "buyerId": "buyer-01",
+      "buyerName": "课堂买家 A",
+      "status": "ACTIVE",
+      "totalFen": 2000000,
+      "reservedFen": 0,
+      "availableFen": 2000000
+    }
+  },
+  "edge": {
+    "browser": "159.0.8154.113",
+    "checks": [
+      "coordination, authorized evidence, no status change 1440 D-6EC796FF1C4E45",
+      "buyer visible debit 100000 vs expected 99000 1440 D-6CB35F551CF84C",
+      "late response, switch station, reset contact and bottom tab 1440",
+      "coordination, authorized evidence, no status change 390 D-6EC796FF1C4E45",
+      "buyer visible debit 100000 vs expected 99000 390 D-6CB35F551CF84C",
+      "late response, switch station, reset contact and bottom tab 390"
+    ],
+    "errors": []
+  },
+  "restricted": {
+    "browser": "159.0.8154.113",
+    "checks": [
+      "buyer, ops, checkout restricted 1440",
+      "buyer, ops, checkout restricted 390",
+      "restored account, quote accessible"
+    ]
+  },
+  "orders": [
+    {
+      "use": "full",
+      "id": "D-71439002BD3942",
+      "status": "COMPLETED",
+      "orderedKg": 20000,
+      "loadedKg": 20000,
+      "unloadedKg": 20000,
+      "settlement": {
+        "kind": "normal",
+        "amountFen": 10000000,
+        "version": 2,
+        "at": "2026-12-26T07:57:03.158Z",
+        "actorId": "user-seller"
+      },
+      "balance": {
+        "id": "account-01",
+        "buyerId": "buyer-01",
+        "buyerName": "课堂买家 A",
+        "status": "ACTIVE",
+        "totalFen": 2000000,
+        "reservedFen": 0,
+        "availableFen": 2000000
+      },
+      "screenshots": ["order-seller-list.png"]
+    },
+    {
+      "use": "short",
+      "id": "D-C26E0546D7D64A",
+      "status": "COMPLETED",
+      "orderedKg": 20000,
+      "loadedKg": 19800,
+      "unloadedKg": 19800,
+      "settlement": {
+        "kind": "normal",
+        "amountFen": 9900000,
+        "version": 1,
+        "at": "2026-12-26T07:57:07.021Z",
+        "actorId": "user-seller"
+      },
+      "balance": {
+        "id": "account-01",
+        "buyerId": "buyer-01",
+        "buyerName": "课堂买家 A",
+        "status": "ACTIVE",
+        "totalFen": 2100000,
+        "reservedFen": 0,
+        "availableFen": 2100000
+      },
+      "screenshots": []
+    },
+    {
+      "use": "precise",
+      "id": "D-3B2A7C81B4C449",
+      "status": "COMPLETED",
+      "orderedKg": 20000,
+      "loadedKg": 19999,
+      "unloadedKg": 19999,
+      "settlement": {
+        "kind": "normal",
+        "amountFen": 9999500,
+        "version": 1,
+        "at": "2026-12-26T07:57:08.242Z",
+        "actorId": "user-seller"
+      },
+      "balance": {
+        "id": "account-01",
+        "buyerId": "buyer-01",
+        "buyerName": "课堂买家 A",
+        "status": "ACTIVE",
+        "totalFen": 2000500,
+        "reservedFen": 0,
+        "availableFen": 2000500
+      },
+      "screenshots": []
+    },
+    {
+      "use": "extra",
+      "id": "D-2B12F6D51CBC4D",
+      "status": "COMPLETED",
+      "orderedKg": 20000,
+      "loadedKg": 21000,
+      "unloadedKg": 21000,
+      "settlement": {
+        "kind": "normal",
+        "amountFen": 10500000,
+        "version": 1,
+        "at": "2026-12-26T07:57:09.453Z",
+        "actorId": "user-seller"
+      },
+      "balance": {
+        "id": "account-01",
+        "buyerId": "buyer-01",
+        "buyerName": "课堂买家 A",
+        "status": "ACTIVE",
+        "totalFen": 0,
+        "reservedFen": 0,
+        "availableFen": 0
+      },
+      "screenshots": ["order-extra-buyer-390.png", "order-extra-insufficient.png"]
+    },
+    {
+      "use": "termination",
+      "id": "D-4C91EBD5794F49",
+      "status": "TERMINATED",
+      "orderedKg": 20000,
+      "loadedKg": 20000,
+      "settlement": {
+        "kind": "termination",
+        "amountFen": 6200000,
+        "version": 2,
+        "at": "2026-12-26T07:57:11.223Z",
+        "actorId": "user-seller"
+      },
+      "adjustments": [
+        {
+          "id": "ADJ-6AE717099BC84B",
+          "version": 1,
+          "deltaFen": -100000,
+          "status": "DONE"
+        }
+      ],
+      "balance": {
+        "id": "account-01",
+        "buyerId": "buyer-01",
+        "buyerName": "课堂买家 A",
+        "status": "ACTIVE",
+        "totalFen": 5900000,
+        "reservedFen": 0,
+        "availableFen": 5900000
+      },
+      "screenshots": ["order-termination-buyer.png", "order-adjustment-done.png"]
+    },
+    {
+      "use": "funds",
+      "id": "D-9769CA5D192848",
+      "status": "TERMINATED",
+      "orderedKg": 20000,
+      "loadedKg": 20000,
+      "settlement": {
+        "kind": "termination",
+        "amountFen": 6200000,
+        "version": 1,
+        "at": "2026-12-26T07:57:13.593Z",
+        "actorId": "user-seller"
+      },
+      "balance": {
+        "id": "account-01",
+        "buyerId": "buyer-01",
+        "buyerName": "课堂买家 A",
+        "status": "ACTIVE",
+        "totalFen": 1800000,
+        "reservedFen": 0,
+        "availableFen": 1800000
+      },
+      "screenshots": ["order-combined-done-funds.png"]
+    },
+    {
+      "use": "fundsgap",
+      "id": "D-F2936A0878B646",
+      "status": "TERMINATED",
+      "orderedKg": 20000,
+      "loadedKg": 20000,
+      "settlement": {
+        "kind": "termination",
+        "amountFen": 6200000,
+        "version": 1,
+        "at": "2026-12-26T07:57:14.538Z",
+        "actorId": "user-seller"
+      },
+      "balance": {
+        "id": "account-01",
+        "buyerId": "buyer-01",
+        "buyerName": "课堂买家 A",
+        "status": "ACTIVE",
+        "totalFen": 2000000,
+        "reservedFen": 2000000,
+        "availableFen": 0
+      },
+      "screenshots": ["order-combined-shortfall.png"]
+    },
+    {
+      "use": "cancel",
+      "id": "D-CB76A97C8D3A48",
+      "status": "CANCELLED",
+      "orderedKg": 20000,
+      "balance": {
+        "id": "account-01",
+        "buyerId": "buyer-01",
+        "buyerName": "课堂买家 A",
+        "status": "ACTIVE",
+        "totalFen": 12000000,
+        "reservedFen": 0,
+        "availableFen": 12000000
+      },
+      "screenshots": []
+    },
+    {
+      "use": "fault",
+      "id": "D-1330B8FFDE7E43",
+      "status": "FULFILLING",
+      "orderedKg": 20000,
+      "loadedKg": 20000,
+      "balance": {
+        "id": "account-01",
+        "buyerId": "buyer-01",
+        "buyerName": "课堂买家 A",
+        "status": "ACTIVE",
+        "totalFen": 12000000,
+        "reservedFen": 10000000,
+        "availableFen": 2000000
+      },
+      "screenshots": []
+    },
+    {
+      "use": "timeout",
+      "id": "D-136A4FE91A974D",
+      "status": "EXPIRED",
+      "orderedKg": 20000,
+      "balance": {
+        "id": "account-01",
+        "buyerId": "buyer-01",
+        "buyerName": "课堂买家 A",
+        "status": "ACTIVE",
+        "totalFen": 12000000,
+        "reservedFen": 0,
+        "availableFen": 12000000
+      },
+      "screenshots": []
+    },
+    {
+      "use": "response",
+      "id": "D-60B45A07CE9643",
+      "status": "ACCEPTED",
+      "orderedKg": 20000,
+      "balance": {
+        "id": "account-01",
+        "buyerId": "buyer-01",
+        "buyerName": "课堂买家 A",
+        "status": "ACTIVE",
+        "totalFen": 12000000,
+        "reservedFen": 10000000,
+        "availableFen": 2000000
+      },
+      "screenshots": ["order-response-lost.png", "order-response-confirmed.png"]
+    },
+    {
+      "use": "review-change",
+      "id": "D-CBC75B2E8ED442",
+      "status": "COMPLETED",
+      "orderedKg": 20000,
+      "loadedKg": 21000,
+      "unloadedKg": 21000,
+      "settlement": {
+        "kind": "normal",
+        "amountFen": 10500000,
+        "version": 1,
+        "at": "2026-12-26T07:57:18.502Z",
+        "actorId": "user-seller"
+      },
+      "balance": {
+        "id": "account-01",
+        "buyerId": "buyer-01",
+        "buyerName": "课堂买家 A",
+        "status": "ACTIVE",
+        "totalFen": 1500000,
+        "reservedFen": 0,
+        "availableFen": 1500000
+      },
+      "screenshots": []
+    },
+    {
+      "use": "fee",
+      "id": "D-3E9FED052B6240",
+      "status": "TERMINATED",
+      "orderedKg": 20000,
+      "loadedKg": 20000,
+      "settlement": {
+        "kind": "termination",
+        "amountFen": 10500000,
+        "version": 1,
+        "at": "2026-12-26T07:57:19.714Z",
+        "actorId": "user-seller"
+      },
+      "balance": {
+        "id": "account-01",
+        "buyerId": "buyer-01",
+        "buyerName": "课堂买家 A",
+        "status": "ACTIVE",
+        "totalFen": 1000000,
+        "reservedFen": 1000000,
+        "availableFen": 0
+      },
+      "screenshots": []
+    },
+    {
+      "use": "adjustment",
+      "id": "D-3EB32D27EF344B",
+      "status": "COMPLETED",
+      "orderedKg": 20000,
+      "loadedKg": 20000,
+      "unloadedKg": 20000,
+      "settlement": {
+        "kind": "normal",
+        "amountFen": 10000000,
+        "version": 1,
+        "at": "2026-12-26T07:57:20.485Z",
+        "actorId": "user-seller"
+      },
+      "adjustments": [
+        {
+          "id": "ADJ-7ED8188C106F44",
+          "version": 2,
+          "deltaFen": 100000,
+          "status": "DONE"
+        }
+      ],
+      "balance": {
+        "id": "account-01",
+        "buyerId": "buyer-01",
+        "buyerName": "课堂买家 A",
+        "status": "ACTIVE",
+        "totalFen": 0,
+        "reservedFen": 0,
+        "availableFen": 0
+      },
+      "screenshots": []
+    },
+    {
+      "use": "reject",
+      "id": "D-CF49A37AD5534A",
+      "status": "REJECTED",
+      "orderedKg": 20000,
+      "balance": {
+        "id": "account-01",
+        "buyerId": "buyer-01",
+        "buyerName": "课堂买家 A",
+        "status": "ACTIVE",
+        "totalFen": 12000000,
+        "reservedFen": 0,
+        "availableFen": 12000000
+      },
+      "screenshots": []
+    },
+    {
+      "use": "loading",
+      "id": "D-43CBC17474984E",
+      "status": "PENDING",
+      "orderedKg": 20000,
+      "balance": {
+        "id": "account-01",
+        "buyerId": "buyer-01",
+        "buyerName": "课堂买家 A",
+        "status": "ACTIVE",
+        "totalFen": 12000000,
+        "reservedFen": 10000000,
+        "availableFen": 2000000
+      },
+      "screenshots": []
+    }
+  ],
+  "funds": [
+    {
+      "use": "ordinary",
+      "viewport": {
+        "width": 1440,
+        "height": 960
+      },
+      "paymentNo": "UI-ordinary-1440",
+      "finalTotalsFen": [12000000, 0, 12000000],
+      "pass": true,
+      "screenshots": []
+    },
+    {
+      "use": "reverse",
+      "viewport": {
+        "width": 1440,
+        "height": 960
+      },
+      "paymentNo": "UI-reverse-1440",
+      "finalTotalsFen": [12000000, 0, 12000000],
+      "pass": true,
+      "screenshots": ["finance-reverse-1440-reposted.png"]
+    },
+    {
+      "use": "keep",
+      "viewport": {
+        "width": 1440,
+        "height": 960
+      },
+      "paymentNo": "UI-keep-1440",
+      "orderId": "D-4F05DC7A607C46",
+      "finalTotalsFen": [15000000, 15000000, 0],
+      "pass": true,
+      "screenshots": []
+    },
+    {
+      "use": "combined",
+      "viewport": {
+        "width": 1440,
+        "height": 960
+      },
+      "paymentNo": "UI-combined-1440",
+      "orderId": "D-BDA3FC01F21C43",
+      "finalTotalsFen": [1800000, 0, 1800000],
+      "pass": true,
+      "screenshots": []
+    },
+    {
+      "use": "gap",
+      "viewport": {
+        "width": 1440,
+        "height": 960
+      },
+      "paymentNo": "UI-gap-1440",
+      "orderId": "D-56FB8519821D45",
+      "finalTotalsFen": [2000000, 2000000, 0],
+      "pass": true,
+      "screenshots": []
+    },
+    {
+      "use": "ordinary",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "paymentNo": "UI-ordinary-390",
+      "finalTotalsFen": [12000000, 0, 12000000],
+      "pass": true,
+      "screenshots": []
+    },
+    {
+      "use": "reverse",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "paymentNo": "UI-reverse-390",
+      "finalTotalsFen": [12000000, 0, 12000000],
+      "pass": true,
+      "screenshots": []
+    },
+    {
+      "use": "keep",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "paymentNo": "UI-keep-390",
+      "orderId": "D-170BCFE7495944",
+      "finalTotalsFen": [15000000, 15000000, 0],
+      "pass": true,
+      "screenshots": []
+    },
+    {
+      "use": "combined",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "paymentNo": "UI-combined-390",
+      "orderId": "D-95C79DC5672A48",
+      "finalTotalsFen": [1800000, 0, 1800000],
+      "pass": true,
+      "screenshots": []
+    },
+    {
+      "use": "gap",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "paymentNo": "UI-gap-390",
+      "orderId": "D-A4CA8242D9214E",
+      "finalTotalsFen": [2000000, 2000000, 0],
+      "pass": true,
+      "screenshots": ["finance-gap-390-closed.png"]
+    }
+  ],
+  "ledgers": [
+    {
+      "use": "full",
+      "viewport": {
+        "width": 1440,
+        "height": 960
+      },
+      "orderId": "D-3D17E1E4F7604D",
+      "result": "MATCH",
+      "expectedFen": 10000000,
+      "paidFen": 10000000,
+      "totalsFen": [2000000, 0, 2000000],
+      "pass": true,
+      "screenshots": []
+    },
+    {
+      "use": "short",
+      "viewport": {
+        "width": 1440,
+        "height": 960
+      },
+      "orderId": "D-2F08580579F642",
+      "result": "MISMATCH",
+      "expectedFen": 9900000,
+      "paidFen": 10000000,
+      "totalsFen": [2100000, 0, 2100000],
+      "pass": true,
+      "screenshots": []
+    },
+    {
+      "use": "extra",
+      "viewport": {
+        "width": 1440,
+        "height": 960
+      },
+      "orderId": "D-33793DFFF0554C",
+      "result": "MATCH",
+      "expectedFen": 10500000,
+      "paidFen": 10500000,
+      "totalsFen": [1500000, 0, 1500000],
+      "pass": true,
+      "screenshots": []
+    },
+    {
+      "use": "C",
+      "viewport": {
+        "width": 1440,
+        "height": 960
+      },
+      "orderId": "D-445423290D1644",
+      "result": "MATCH",
+      "expectedFen": 10500000,
+      "paidFen": 10500000,
+      "totalsFen": [1500000, 0, 1500000],
+      "pass": true,
+      "screenshots": []
+    },
+    {
+      "use": "D",
+      "viewport": {
+        "width": 1440,
+        "height": 960
+      },
+      "orderId": "D-078F00E17C7543",
+      "result": "MATCH",
+      "expectedFen": 6200000,
+      "paidFen": 6100000,
+      "totalsFen": [5900000, 0, 5900000],
+      "pass": true,
+      "screenshots": []
+    },
+    {
+      "use": "E",
+      "viewport": {
+        "width": 1440,
+        "height": 960
+      },
+      "orderId": "D-A33ACEB0DB6F41",
+      "result": "MATCH",
+      "expectedFen": 6200000,
+      "paidFen": 6200000,
+      "totalsFen": [1800000, 0, 1800000],
+      "pass": true,
+      "screenshots": ["finance-ledger-E-1440-audit.png"]
+    },
+    {
+      "use": "full",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "orderId": "D-AF6D7895A51447",
+      "result": "MATCH",
+      "expectedFen": 10000000,
+      "paidFen": 10000000,
+      "totalsFen": [2000000, 0, 2000000],
+      "pass": true,
+      "screenshots": []
+    },
+    {
+      "use": "short",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "orderId": "D-46E2904F7A6C42",
+      "result": "MISMATCH",
+      "expectedFen": 9900000,
+      "paidFen": 10000000,
+      "totalsFen": [2100000, 0, 2100000],
+      "pass": true,
+      "screenshots": []
+    },
+    {
+      "use": "extra",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "orderId": "D-EAF2ED419F7045",
+      "result": "MATCH",
+      "expectedFen": 10500000,
+      "paidFen": 10500000,
+      "totalsFen": [1500000, 0, 1500000],
+      "pass": true,
+      "screenshots": []
+    },
+    {
+      "use": "C",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "orderId": "D-7A5B9AD317F84A",
+      "result": "MATCH",
+      "expectedFen": 10500000,
+      "paidFen": 10500000,
+      "totalsFen": [1500000, 0, 1500000],
+      "pass": true,
+      "screenshots": []
+    },
+    {
+      "use": "D",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "orderId": "D-A16B64B1B0A24F",
+      "result": "MATCH",
+      "expectedFen": 6200000,
+      "paidFen": 6100000,
+      "totalsFen": [5900000, 0, 5900000],
+      "pass": true,
+      "screenshots": []
+    },
+    {
+      "use": "E",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "orderId": "D-613C121920AC48",
+      "result": "MATCH",
+      "expectedFen": 6200000,
+      "paidFen": 6200000,
+      "totalsFen": [1800000, 0, 1800000],
+      "pass": true,
+      "screenshots": ["finance-ledger-E-390-payment.png"]
+    }
+  ]
+}

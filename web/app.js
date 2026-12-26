@@ -9,6 +9,7 @@ import {
 } from './features/location-display.js';
 import { element } from './ui.js';
 import { icon } from './icons.js';
+import { renderOrders } from './trade/orders.js';
 
 const menuIcons = {
   'seller-quotes': 'edit',
@@ -73,17 +74,17 @@ const pages = {
   'seller-quotes': {
     role: 'seller',
     title: '发布报价',
-    pending: true,
+    render: async (data, options) => (await import('./trade/quotes.js')).publish(data, options),
   },
   'seller-orders': {
     role: 'seller',
     title: '订单履约',
-    pending: true,
+    render: renderOrders,
   },
   'ops-deposits': {
     role: 'ops',
     title: '到账登记',
-    pending: true,
+    render: async (data, options) => (await import('./trade/deposits.js')).deposits(data, options),
   },
   'ops-accounts': {
     role: 'ops',
@@ -94,7 +95,7 @@ const pages = {
   'ops-ledger': {
     role: 'ops',
     title: '资金流水',
-    pending: true,
+    render: async (data, options) => (await import('./trade/ledger.js')).ledger(data, options),
   },
 };
 
@@ -129,7 +130,7 @@ function pageLink(key, label, active) {
 function showNavigation() {
   document.getElementById('environment').prepend(icon('book', 18));
   refresh.prepend(icon('refresh', 17));
-  refresh.hidden = !['ops-accounts', 'sources', 'routes'].includes(pageKey);
+  refresh.hidden = false;
   document.getElementById('workspace-label').textContent = workspace.label;
   const menu = document.getElementById('workspace-menu');
   const breadcrumbs = document.getElementById('breadcrumbs');
@@ -204,9 +205,8 @@ function setRecordHeading(record) {
   pageHeading.textContent = title;
   breadcrumbTitle.textContent = title;
   document.title = title + ' · ' + workspace.title + ' · LNGMart';
-  pageMeta.hidden = !record && !page.pending;
+  pageMeta.hidden = !record;
   pageMeta.replaceChildren();
-  if (page.pending) pageMeta.append(element('span', '待实现', 'badge'));
   if (record) {
     pageMeta.append(
       page.directory === 'routeDirectory' ? routeBadge(record) : locationBadge(record.status),
@@ -249,7 +249,7 @@ async function loadPage() {
     const record = page.directory
       ? data[page.directory].find(({ id }) => id === requestedId)
       : null;
-    const blocks = page.pending ? [] : await page.render(data, requestOptions, record);
+    const blocks = await page.render(data, requestOptions, record);
     if (request.signal.aborted) return;
     setRecordHeading(record);
     const avatar = element('span', page.role === 'seller' ? '销' : '运', 'avatar');
@@ -280,6 +280,10 @@ retry.addEventListener('click', loadPage);
 refresh.addEventListener('click', loadPage);
 window.addEventListener('pageshow', (event) => {
   if (event.persisted) loadPage();
+});
+window.addEventListener('pagehide', () => {
+  requestController?.abort();
+  content.replaceChildren();
 });
 showNavigation();
 loadPage();

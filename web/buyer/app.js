@@ -10,17 +10,33 @@ import {
   regionLabel,
 } from '../features/location-display.js';
 import { findAddress, readBuyerProfile } from './profile.js';
+import { renderQuotes } from './quotes.js';
+import { renderOrderDetail, renderOrders } from './orders.js';
 
 const tabs = {
-  quotes: { title: '采购报价', icon: 'tag', pending: true },
-  orders: { title: '我的订单', icon: 'order', pending: true },
+  quotes: { title: '采购报价', icon: 'tag' },
+  orders: { title: '我的订单', icon: 'order' },
   profile: { title: '买家资料', icon: 'person' },
 };
+const detailPages = {
+  'address-detail': {
+    title: '收货地详情',
+    tab: 'profile',
+    backHref: '/buyer/',
+    backLabel: '返回买家资料',
+  },
+  'order-detail': {
+    title: '订单详情',
+    tab: 'orders',
+    backHref: '/buyer/?page=orders',
+    backLabel: '返回我的订单',
+  },
+};
 const params = new URLSearchParams(location.search);
-const key = params.get('page');
-const detail = key === 'address-detail';
-const active = Object.hasOwn(tabs, key) ? key : 'profile';
-const tab = tabs[active];
+const rawPage = params.get('page');
+const detail = Object.hasOwn(detailPages, rawPage) ? detailPages[rawPage] : null;
+const active = detail ? detail.tab : Object.hasOwn(tabs, rawPage) ? rawPage : 'profile';
+const titleText = detail ? detail.title : tabs[active].title;
 const content = document.getElementById('buyer-content');
 const refresh = document.getElementById('refresh');
 const title = document.getElementById('title');
@@ -124,51 +140,81 @@ function renderAddress(view, signal) {
   content.replaceChildren(panels);
 }
 
+function loadingPanel(text) {
+  const status = element('div', text, 'status-panel');
+  status.setAttribute('role', 'status');
+  status.dataset.kind = 'loading';
+  return status;
+}
+
 let current;
 async function load() {
   current?.abort();
   const request = new AbortController();
   current = request;
   refresh.disabled = true;
-  const status = element('div', undefined, 'status-panel');
-  status.setAttribute('role', 'status');
-  status.dataset.kind = 'loading';
-  status.textContent = '正在读取买家资料…';
-  content.replaceChildren(status);
+  content.replaceChildren(loadingPanel('正在读取买家资料…'));
   try {
     const view = await readBuyerProfile({ signal: request.signal });
     if (request.signal.aborted) return;
-    if (detail) renderAddress(view, request.signal);
-    else renderProfile(view);
+    if (rawPage === 'address-detail') {
+      renderAddress(view, request.signal);
+      return;
+    }
+    if (active === 'quotes') {
+      content.replaceChildren();
+      await renderQuotes({ view, content, signal: request.signal, reload: load });
+      return;
+    }
+    if (active === 'orders') {
+      content.replaceChildren();
+      if (rawPage === 'order-detail') {
+        await renderOrderDetail({
+          view,
+          content,
+          signal: request.signal,
+          reload: load,
+          orderNo: params.get('id') ?? '',
+        });
+      } else {
+        await renderOrders({ view, content, signal: request.signal, reload: load });
+      }
+      return;
+    }
+    renderProfile(view);
   } catch (error) {
     if (request.signal.aborted) return;
+    const status = element('div', undefined, 'status-panel');
+    status.setAttribute('role', 'alert');
     status.dataset.kind = 'error';
     const retry = button('重新加载', 'button', 'button primary');
     retry.addEventListener('click', load);
-    status.replaceChildren(element('p', error.message), retry);
+    status.replaceChildren(element('p', error?.message || '读取买家资料失败，请稍后重试。'), retry);
+    content.replaceChildren(status);
   } finally {
     if (current === request) refresh.disabled = false;
   }
 }
 
-title.textContent = detail ? '收货地详情' : tab.title;
-document.title = title.textContent + ' · 买家端 · LNGMart';
+title.textContent = titleText;
+document.title = titleText + ' · 买家端 · LNGMart';
 for (const link of document.querySelectorAll('.buyer-tabs a')) {
   link.prepend(icon(tabs[link.dataset.key].icon, 22));
   if (link.dataset.key === active) link.setAttribute('aria-current', 'page');
 }
 if (detail) {
+  back.href = detail.backHref;
+  back.setAttribute('aria-label', detail.backLabel);
+  back.title = detail.backLabel;
   back.append(icon('chevron'));
   back.hidden = false;
 }
-if (tab.pending) {
-  title.after(element('span', '待实现', 'badge'));
-} else {
-  refresh.prepend(icon('refresh', 16));
-  refresh.hidden = false;
-  refresh.addEventListener('click', load);
-  window.addEventListener('pageshow', (event) => {
-    if (event.persisted) load();
-  });
+refresh.prepend(icon('refresh', 16));
+refresh.hidden = false;
+refresh.addEventListener('click', () => {
   load();
-}
+});
+window.addEventListener('pageshow', (event) => {
+  if (event.persisted) load();
+});
+load();

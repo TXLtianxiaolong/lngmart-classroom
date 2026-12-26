@@ -1,6 +1,11 @@
 import { showSourceDetail, showSources } from './features/sources.js';
 import { showRouteDetail, showRoutes } from './features/routes.js';
 import { showOpsAccounts } from './features/ops-accounts.js';
+import { showSellerQuotes } from './features/seller-quotes.js';
+import { showSellerOrders } from './features/seller-orders.js';
+import { showOpsDeposits } from './features/ops-deposits.js';
+import { showOpsLedger } from './features/ops-ledger.js';
+import { showOpsOrders } from './features/ops-orders.js';
 import {
   directoryLink,
   locationBadge,
@@ -18,6 +23,7 @@ const menuIcons = {
   'ops-deposits': 'deposit',
   'ops-accounts': 'building',
   'ops-ledger': 'receipt',
+  'ops-orders': 'shield',
 };
 
 const workspaces = {
@@ -36,7 +42,10 @@ const workspaces = {
     label: '运营工作台',
     token: 'classroom-ops',
     entry: 'ops-accounts',
-    sections: [{ title: '财务管理', pages: ['ops-deposits', 'ops-accounts', 'ops-ledger'] }],
+    sections: [
+      { title: '财务管理', pages: ['ops-deposits', 'ops-accounts', 'ops-ledger'] },
+      { title: '订单管理', pages: ['ops-orders'] },
+    ],
   },
 };
 
@@ -73,17 +82,20 @@ const pages = {
   'seller-quotes': {
     role: 'seller',
     title: '发布报价',
-    pending: true,
+    summary: '为已启用的货源地发布与修改报价，查看有效期、占用与剩余可供。',
+    render: showSellerQuotes,
   },
   'seller-orders': {
     role: 'seller',
     title: '订单履约',
-    pending: true,
+    summary: '接单、开始履约、管理车次与凭证、提交交割资料并最终确认。',
+    render: showSellerOrders,
   },
   'ops-deposits': {
     role: 'ops',
     title: '到账登记',
-    pending: true,
+    summary: '登记买家企业线下到账，查看账户余额、到账记录与冲正。',
+    render: showOpsDeposits,
   },
   'ops-accounts': {
     role: 'ops',
@@ -94,7 +106,14 @@ const pages = {
   'ops-ledger': {
     role: 'ops',
     title: '资金流水',
-    pending: true,
+    summary: '按类型、付款单号、订单号或买家查询流水，核对到账与订单对账摘要。',
+    render: showOpsLedger,
+  },
+  'ops-orders': {
+    role: 'ops',
+    title: '订单兜底',
+    summary: '查看订单对账摘要，对异常订单强制关闭或代最终确认。',
+    render: showOpsOrders,
   },
 };
 
@@ -129,7 +148,7 @@ function pageLink(key, label, active) {
 function showNavigation() {
   document.getElementById('environment').prepend(icon('book', 18));
   refresh.prepend(icon('refresh', 17));
-  refresh.hidden = !['ops-accounts', 'sources', 'routes'].includes(pageKey);
+  refresh.hidden = !!page.pending;
   document.getElementById('workspace-label').textContent = workspace.label;
   const menu = document.getElementById('workspace-menu');
   const breadcrumbs = document.getElementById('breadcrumbs');
@@ -249,7 +268,9 @@ async function loadPage() {
     const record = page.directory
       ? data[page.directory].find(({ id }) => id === requestedId)
       : null;
-    const blocks = page.pending ? [] : await page.render(data, requestOptions, record);
+    const blocks = page.pending
+      ? []
+      : await page.render(data, requestOptions, record, { reload: loadPage });
     if (request.signal.aborted) return;
     setRecordHeading(record);
     const avatar = element('span', page.role === 'seller' ? '销' : '运', 'avatar');

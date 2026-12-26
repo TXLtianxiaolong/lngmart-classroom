@@ -1,0 +1,127 @@
+.trade {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  max-width: 900px;
+  margin: 0 auto;
+  width: 100%;
+  font-size: 14px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.trade-card,
+.trade-empty {
+  padding: clamp(16px, 3vw, 24px);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  min-width: 0;
+}
+.trade h2,
+.trade-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+.trade h2 {
+  font-size: 17px;
+  margin: 0 0 14px;
+}
+.trade-tag,
+.trade-notice {
+  font-size: 13px;
+  color: var(--color-success);
+  background: var(--color-success-surface);
+  padding: 5px 10px;
+  border-radius: 8px;
+  flex-shrink: 0;
+}
+.trade-row {
+  padding: 6px 0;
+}
+.trade-row span,
+.trade-empty,
+.trade form p {
+  color: var(--color-muted);
+}
+.trade-row span {
+  flex-shrink: 0;
+}
+.trade-row b {
+  font-weight: 500;
+  text-align: right;
+}
+.trade strong,
+.trade summary {
+  color: var(--color-accent);
+  font-weight: 650;
+  font-size: 16px;
+}
+.trade form,
+.trade label {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.trade form {
+  gap: 14px;
+}
+.trade form p,
+.trade h3,
+.trade-empty {
+  margin: 0;
+}
+.trade input,
+.trade select {
+  font: inherit;
+  color: var(--color-text);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  padding: 10px 12px;
+  border-radius: var(--radius-control);
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  box-sizing: border-box;
+}
+.trade summary {
+  cursor: pointer;
+  padding: 10px 0;
+}
+.trade details,
+.trade-row + form,
+.trade details + form {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--color-border);
+}
+.trade img {
+  max-width: 100%;
+  display: block;
+}
+.trade .button {
+  min-height: 44px;
+  justify-content: center;
+}
+.trade-error {
+  color: var(--color-danger);
+}
+.trade-error:empty {
+  display: none;
+}
+@media (min-width: 760px) {
+  .trade form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: end;
+  }
+  .trade form h3,
+  .trade-error,
+  .trade form p {
+    grid-column: 1/-1;
+  }
+  .trade form .button:only-of-type {
+    justify-self: start;
+    min-width: 155px;
+  }
+}

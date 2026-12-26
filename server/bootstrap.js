@@ -67,7 +67,7 @@ function beijingDay() {
 }
 
 // 保留原始状态和日期，仅在查询中计算当前状态。日期需能还原为同一个日历日。
-const currentContracts = `
+export const currentContracts = `
   SELECT id, buyer_id, seller_id, expires_at, settlement_basis,
          CASE
            WHEN status <> 'ACTIVE' THEN status

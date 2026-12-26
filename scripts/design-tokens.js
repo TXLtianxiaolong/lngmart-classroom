@@ -23,7 +23,7 @@ const output = new URL(path, import.meta.url);
 if (checkOnly) {
   let existing;
   try {
-    existing = readFileSync(output, 'utf8');
+    existing = readFileSync(output, 'utf8').replaceAll('\r\n', '\n');
   } catch (error) {
     if (error.code !== 'ENOENT') throw error;
   }

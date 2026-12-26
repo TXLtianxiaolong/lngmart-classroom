@@ -8,11 +8,13 @@ import { CatalogError, setupSeller, writeCatalog } from './catalog.js';
 import { findIdentity, readBootstrap, readSetup } from './bootstrap.js';
 import { openClassroomDatabase } from './database.js';
 import { createGeocoder } from './geocode.js';
+import { trade, TradeError } from './trade.js';
 
 const index = { file: 'index.html', type: 'text/html; charset=utf-8' };
 const buyerIndex = { file: 'buyer/index.html', type: 'text/html; charset=utf-8' };
 const staticFiles = new Map([
   ['/setup', { file: 'setup.html', type: index.type }],
+  ['/trade.css', { file: 'trade.css', type: 'text/css; charset=utf-8' }],
   ['/setup/', { file: 'setup.html', type: index.type }],
   ['/catalog.css', { file: 'catalog.css', type: 'text/css; charset=utf-8' }],
   ['/buyer', buyerIndex],
@@ -42,6 +44,7 @@ const staticFiles = new Map([
     },
   ],
   ...[
+    'trade.js',
     'app.js',
     'setup.js',
     'buyer/app.js',
@@ -73,6 +76,18 @@ function sendError(response, status, code, message, headers) {
 
 async function handleRequest(db, request, response, settings) {
   const path = request.url?.split('?', 1)[0];
+  if (path.startsWith('/api/trade/')) {
+    const identity = findIdentity(db, request.headers.authorization);
+    if (!identity) return sendError(response, 401, 'UNAUTHORIZED', '请选择有效的课堂身份。');
+    if (settings.readOnly && request.method !== 'GET')
+      return sendError(response, 403, 'READ_ONLY', '当前实例仅供查看。');
+    try {
+      return sendJson(response, 200, await trade(db, request, identity));
+    } catch (error) {
+      if (!(error instanceof TradeError)) throw error;
+      return sendError(response, error.status, 'TRADE_ERROR', error.message);
+    }
+  }
   const catalog = /^\/api\/(delivery-addresses|source-sites|routes)(?:\/([a-zA-Z0-9_-]+))?$/.exec(
     path,
   );

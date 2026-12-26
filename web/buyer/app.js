@@ -11,9 +11,10 @@ import {
 } from '../features/location-display.js';
 import { findAddress, readBuyerProfile } from './profile.js';
 
+import { tradePage } from '../trade.js';
 const tabs = {
-  quotes: { title: '采购报价', icon: 'tag', pending: true },
-  orders: { title: '我的订单', icon: 'order', pending: true },
+  quotes: { title: '采购报价', icon: 'tag' },
+  orders: { title: '我的订单', icon: 'order' },
   profile: { title: '买家资料', icon: 'person' },
 };
 const params = new URLSearchParams(location.search);
@@ -133,9 +134,17 @@ async function load() {
   const status = element('div', undefined, 'status-panel');
   status.setAttribute('role', 'status');
   status.dataset.kind = 'loading';
-  status.textContent = '正在读取买家资料…';
+  status.textContent = '正在读取' + tab.title + '…';
   content.replaceChildren(status);
   try {
+    if (active !== 'profile') {
+      const blocks = await tradePage(active, 'buyer', {
+        signal: request.signal,
+        headers: { Authorization: 'Bearer classroom-buyer' },
+      });
+      if (!request.signal.aborted) content.replaceChildren(...blocks);
+      return;
+    }
     const view = await readBuyerProfile({ signal: request.signal });
     if (request.signal.aborted) return;
     if (detail) renderAddress(view, request.signal);
@@ -161,9 +170,7 @@ if (detail) {
   back.append(icon('chevron'));
   back.hidden = false;
 }
-if (tab.pending) {
-  title.after(element('span', '待实现', 'badge'));
-} else {
+{
   refresh.prepend(icon('refresh', 16));
   refresh.hidden = false;
   refresh.addEventListener('click', load);

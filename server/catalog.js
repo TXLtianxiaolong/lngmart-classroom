@@ -127,7 +127,17 @@ function savePlace(db, owner, id, data, source) {
       .get(owner, record.name, record.address, id ?? '')
   )
     conflict('已存在同名同地址的站点，请直接编辑原记录。');
-  return persist(db, table, id, source ? 'SRC' : 'DST', { ...record, [column]: owner });
+  const saved = persist(db, table, id, source ? 'SRC' : 'DST', { ...record, [column]: owner });
+  if (source && id && record.status === 'DISABLED') {
+    db.prepare(
+      `
+      UPDATE quotes
+         SET status = 'REVOKED', voided_at = ?
+       WHERE source_site_id = ? AND seller_id = ? AND status = 'ACTIVE'
+    `,
+    ).run(new Date().toISOString(), id, owner);
+  }
+  return saved;
 }
 
 function saveRoute(db, sellerId, id, data) {

@@ -127,7 +127,7 @@ test('known endpoints enforce the read-only contract and hide local data files',
       '/miniapp/pages/order-detail/index.wxml',
       '/assets/seed.json',
       '/node_modules/leaflet/package.json',
-      '/api/orders',
+      '/api/ledger',
     ]) {
       const unknown = await fetch(origin + path);
       assert.equal(unknown.status, 404, path);
@@ -173,7 +173,11 @@ test('the local server serves the web entry, scripts, and shared theme', async (
       ['/setup', /text\/html/],
       ['/setup.js', /javascript/],
       ['/catalog.css', /text\/css/],
+      ['/ai-dock.css', /text\/css/],
       ['/features/catalog-editor.js', /javascript/],
+      ['/features/ai-dock.js', /javascript/],
+      ['/features/quote-modal.js', /javascript/],
+      ['/features/fulfill-modal.js', /javascript/],
       ['/buyer/', /text\/html/],
       ['/buyer', /text\/html/],
       ['/buyer/?page=quotes', /text\/html/],
@@ -181,6 +185,9 @@ test('the local server serves the web entry, scripts, and shared theme', async (
       ['/buyer/?page=address-detail&id=address-01', /text\/html/],
       ['/buyer/app.js', /javascript/],
       ['/buyer/profile.js', /javascript/],
+      ['/buyer/quotes.js', /javascript/],
+      ['/buyer/order-modal.js', /javascript/],
+      ['/buyer/orders.js', /javascript/],
       ['/buyer/styles.css', /text\/css/],
       ['/?page=sources', /text\/html/],
       ['/?page=routes', /text\/html/],
@@ -199,7 +206,10 @@ test('the local server serves the web entry, scripts, and shared theme', async (
       ['/features/location-display.js', /javascript/],
       ['/features/sources.js', /javascript/],
       ['/features/routes.js', /javascript/],
+      ['/features/seller-quotes.js', /javascript/],
+      ['/features/seller-orders.js', /javascript/],
       ['/features/ops-accounts.js', /javascript/],
+      ['/features/ops-deposits.js', /javascript/],
       ['/styles.css', /text\/css/],
       ['/tokens.css', /text\/css/],
     ]) {
@@ -211,22 +221,20 @@ test('the local server serves the web entry, scripts, and shared theme', async (
   });
 });
 
-test('交易菜单保留原地址，初始版不提供交易页面脚本及业务查询', async () => {
+test('未实现交易菜单保留原地址，不提供对应页面脚本及业务查询', async () => {
   await withServer(':memory:', async (origin) => {
-    for (const page of ['seller-quotes', 'seller-orders', 'ops-deposits', 'ops-ledger']) {
+    for (const page of ['ops-ledger']) {
       const entry = await fetch(origin + '/?page=' + page);
       assert.equal(entry.status, 200, page);
       assert.match(await entry.text(), /id="workspace-menu"/);
       const feature = await fetch(origin + '/features/' + page + '.js');
       assert.equal(feature.status, 404, page);
     }
-    for (const [role, path] of [
-      ['seller', '/api/quotes'],
-      ['buyer', '/api/quotes?deliveryAddressId=address-01'],
-      ['seller', '/api/orders'],
-      ['buyer', '/api/orders'],
-      ['ops', '/api/ledger'],
-    ]) {
+    for (const page of ['seller-quotes', 'seller-orders', 'ops-deposits']) {
+      const entry = await fetch(origin + '/?page=' + page);
+      assert.equal(entry.status, 200, page);
+    }
+    for (const [role, path] of [['ops', '/api/ledger']]) {
       const response = await fetch(origin + path, {
         headers: { Authorization: `Bearer classroom-${role}` },
       });
@@ -235,18 +243,12 @@ test('交易菜单保留原地址，初始版不提供交易页面脚本及业�
   });
 });
 
-test('classroom trade pages do not expose transaction writes', async () => {
+test('unimplemented classroom trade pages do not expose transaction writes', async () => {
   await withServer(':memory:', async (origin) => {
     const writeEndpoints = [
-      ['seller', '/api/quotes'],
-      ['ops', '/api/deposits'],
-      ['buyer', '/api/orders'],
       ['seller', '/api/orders/classroom-order/confirm'],
-      ['seller', '/api/orders/classroom-order/fulfill'],
       ['buyer', '/api/orders/classroom-order/buyer-confirm'],
       ['buyer', '/api/orders/classroom-order/cancel'],
-      ['seller', '/api/orders/classroom-order/accept'],
-      ['seller', '/api/orders/classroom-order/start'],
     ];
 
     for (const [role, path] of writeEndpoints) {

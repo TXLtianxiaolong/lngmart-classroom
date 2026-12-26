@@ -8,6 +8,21 @@ import { CatalogError, setupSeller, writeCatalog } from './catalog.js';
 import { findIdentity, readBootstrap, readSetup } from './bootstrap.js';
 import { openClassroomDatabase } from './database.js';
 import { createGeocoder } from './geocode.js';
+import { QuoteError, createQuote, readQuotes } from './quotes.js';
+import { DepositError, createDeposit, readDeposits } from './deposits.js';
+import {
+  OrderError,
+  acceptOrder,
+  createOrder,
+  fulfillOrder,
+  readOrders,
+  startOrderFulfillment,
+} from './orders.js';
+import { AiAssistantError, createAiAssistantHandler } from './ai/router.js';
+import { runSellerTool } from './ai/seller-tools.js';
+import { runBuyerTool } from './ai/buyer-tools.js';
+
+const handleAiAssistant = createAiAssistantHandler({ runSellerTool, runBuyerTool });
 
 const index = { file: 'index.html', type: 'text/html; charset=utf-8' };
 const buyerIndex = { file: 'buyer/index.html', type: 'text/html; charset=utf-8' };
@@ -15,6 +30,7 @@ const staticFiles = new Map([
   ['/setup', { file: 'setup.html', type: index.type }],
   ['/setup/', { file: 'setup.html', type: index.type }],
   ['/catalog.css', { file: 'catalog.css', type: 'text/css; charset=utf-8' }],
+  ['/ai-dock.css', { file: 'ai-dock.css', type: 'text/css; charset=utf-8' }],
   ['/buyer', buyerIndex],
   ['/buyer/', buyerIndex],
   ['/buyer/index.html', buyerIndex],
@@ -46,6 +62,9 @@ const staticFiles = new Map([
     'setup.js',
     'buyer/app.js',
     'buyer/profile.js',
+    'buyer/quotes.js',
+    'buyer/order-modal.js',
+    'buyer/orders.js',
     'icons.js',
     'ui.js',
     'location-map.js',
@@ -54,7 +73,14 @@ const staticFiles = new Map([
     'features/location-display.js',
     'features/sources.js',
     'features/routes.js',
+    'features/quote-modal.js',
+    'features/fulfill-modal.js',
+    'features/order-shared.js',
+    'features/seller-quotes.js',
+    'features/seller-orders.js',
+    'features/ai-dock.js',
     'features/ops-accounts.js',
+    'features/ops-deposits.js',
   ].map((file) => ['/' + file, { file, type: 'text/javascript; charset=utf-8' }]),
 ]);
 
@@ -104,6 +130,88 @@ async function handleRequest(db, request, response, settings) {
     } catch (error) {
       if (!(error instanceof CatalogError)) throw error;
       return sendError(response, error.status, error.code, error.message);
+    }
+  }
+  if (path === '/api/ai/assistant') {
+    try {
+      const payload = await handleAiAssistant(db, request);
+      return sendJson(response, 200, payload);
+    } catch (error) {
+      if (!(error instanceof AiAssistantError)) throw error;
+      return sendError(response, error.status, error.code, error.message, error.headers);
+    }
+  }
+  const orderAction = /^\/api\/orders\/([a-zA-Z0-9_-]+)\/(accept|start|fulfill)$/.exec(path);
+  if (orderAction) {
+    if (request.method !== 'POST') {
+      return sendError(response, 405, 'METHOD_NOT_ALLOWED', '此地址只支持 POST。', {
+        Allow: 'POST',
+      });
+    }
+    const [, orderId, action] = orderAction;
+    try {
+      const handler =
+        action === 'accept'
+          ? acceptOrder
+          : action === 'start'
+            ? startOrderFulfillment
+            : fulfillOrder;
+      const result = await handler(db, request, orderId, { readOnly: settings.readOnly });
+      return sendJson(response, 200, result);
+    } catch (error) {
+      if (!(error instanceof OrderError)) throw error;
+      return sendError(response, error.status, error.code, error.message, error.headers);
+    }
+  }
+  if (path === '/api/orders') {
+    if (!['GET', 'POST'].includes(request.method)) {
+      return sendError(response, 405, 'METHOD_NOT_ALLOWED', '此地址只支持 GET 或 POST。', {
+        Allow: 'GET, POST',
+      });
+    }
+    try {
+      if (request.method === 'GET') return sendJson(response, 200, readOrders(db, request));
+      const { created, order, account } = await createOrder(db, request, {
+        readOnly: settings.readOnly,
+      });
+      return sendJson(response, created ? 201 : 200, { order, account });
+    } catch (error) {
+      if (!(error instanceof OrderError)) throw error;
+      return sendError(response, error.status, error.code, error.message, error.headers);
+    }
+  }
+  if (path === '/api/deposits') {
+    if (!['GET', 'POST'].includes(request.method)) {
+      return sendError(response, 405, 'METHOD_NOT_ALLOWED', '此地址只支持 GET 或 POST。', {
+        Allow: 'GET, POST',
+      });
+    }
+    try {
+      if (request.method === 'GET') {
+        return sendJson(response, 200, readDeposits(db, request, { readOnly: settings.readOnly }));
+      }
+      const { created, duplicate, deposit, account } = await createDeposit(db, request, {
+        readOnly: settings.readOnly,
+      });
+      return sendJson(response, created ? 201 : 200, { duplicate, deposit, account });
+    } catch (error) {
+      if (!(error instanceof DepositError)) throw error;
+      return sendError(response, error.status, error.code, error.message, error.headers);
+    }
+  }
+  if (path === '/api/quotes') {
+    if (!['GET', 'POST'].includes(request.method)) {
+      return sendError(response, 405, 'METHOD_NOT_ALLOWED', '此地址只支持 GET 或 POST。', {
+        Allow: 'GET, POST',
+      });
+    }
+    try {
+      if (request.method === 'GET') return sendJson(response, 200, readQuotes(db, request));
+      const { created, quote } = await createQuote(db, request, { readOnly: settings.readOnly });
+      return sendJson(response, created ? 201 : 200, quote);
+    } catch (error) {
+      if (!(error instanceof QuoteError)) throw error;
+      return sendError(response, error.status, error.code, error.message, error.headers);
     }
   }
   const asset = staticFiles.get(path);
@@ -182,6 +290,11 @@ export function createClassroomServer({ dbPath, setupKey, readOnly = false, geoc
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  try {
+    process.loadEnvFile?.(fileURLToPath(new URL('../.env.local', import.meta.url)));
+  } catch (error) {
+    if (error?.code !== 'ENOENT') throw error;
+  }
   const host = process.env.HOST || '127.0.0.1';
   const port = Number(process.env.PORT || 3000);
   if (!Number.isInteger(port) || port < 0 || port > 65_535)
@@ -194,6 +307,9 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     const displayHost = host.includes(':') ? `[${host}]` : host;
     const origin = `http://${displayHost}:${server.address().port}`;
     console.log('LNGMart 课堂版 ' + origin);
+    if (process.env.CLASSROOM_AI_API_KEY && process.env.CLASSROOM_AI_MODEL) {
+      console.log('AI 助手已连接实时模型 ' + process.env.CLASSROOM_AI_MODEL);
+    }
     if (setupKey) console.log('仅本机备课，线路与运费配置 ' + origin + '/setup/#' + setupKey);
   });
 }

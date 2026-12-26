@@ -9,6 +9,11 @@ export default [
     languageOptions: { globals: globals.node },
   },
   {
+    // 验收脚本在 Node 中运行，并在 page.evaluate 回调里使用浏览器全局对象。
+    files: ['scripts/**/*.cjs'],
+    languageOptions: { globals: { ...globals.node, ...globals.browser } },
+  },
+  {
     files: ['web/**/*.js'],
     languageOptions: { globals: globals.browser },
   },

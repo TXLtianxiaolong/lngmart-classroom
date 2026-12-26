@@ -10,6 +10,15 @@ import {
 import { element } from './ui.js';
 import { icon } from './icons.js';
 
+import { showSellerOrders, showSellerQuotes } from './features/seller-trade.js';
+import { showDeposits, showLedger } from './features/ops-trade.js';
+function tradePage(render) {
+  return async (data) => {
+    const root = element('div', undefined, 'trade');
+    await render(root, data);
+    return [root];
+  };
+}
 const menuIcons = {
   'seller-quotes': 'edit',
   'seller-orders': 'truck',
@@ -73,17 +82,17 @@ const pages = {
   'seller-quotes': {
     role: 'seller',
     title: '发布报价',
-    pending: true,
+    render: tradePage(showSellerQuotes),
   },
   'seller-orders': {
     role: 'seller',
     title: '订单履约',
-    pending: true,
+    render: tradePage(showSellerOrders),
   },
   'ops-deposits': {
     role: 'ops',
     title: '到账登记',
-    pending: true,
+    render: tradePage(showDeposits),
   },
   'ops-accounts': {
     role: 'ops',
@@ -94,7 +103,7 @@ const pages = {
   'ops-ledger': {
     role: 'ops',
     title: '资金流水',
-    pending: true,
+    render: tradePage(showLedger),
   },
 };
 
@@ -129,7 +138,7 @@ function pageLink(key, label, active) {
 function showNavigation() {
   document.getElementById('environment').prepend(icon('book', 18));
   refresh.prepend(icon('refresh', 17));
-  refresh.hidden = !['ops-accounts', 'sources', 'routes'].includes(pageKey);
+  refresh.hidden = Boolean(page.parent);
   document.getElementById('workspace-label').textContent = workspace.label;
   const menu = document.getElementById('workspace-menu');
   const breadcrumbs = document.getElementById('breadcrumbs');
@@ -204,9 +213,8 @@ function setRecordHeading(record) {
   pageHeading.textContent = title;
   breadcrumbTitle.textContent = title;
   document.title = title + ' · ' + workspace.title + ' · LNGMart';
-  pageMeta.hidden = !record && !page.pending;
+  pageMeta.hidden = !record;
   pageMeta.replaceChildren();
-  if (page.pending) pageMeta.append(element('span', '待实现', 'badge'));
   if (record) {
     pageMeta.append(
       page.directory === 'routeDirectory' ? routeBadge(record) : locationBadge(record.status),
@@ -249,7 +257,7 @@ async function loadPage() {
     const record = page.directory
       ? data[page.directory].find(({ id }) => id === requestedId)
       : null;
-    const blocks = page.pending ? [] : await page.render(data, requestOptions, record);
+    const blocks = await page.render(data, requestOptions, record);
     if (request.signal.aborted) return;
     setRecordHeading(record);
     const avatar = element('span', page.role === 'seller' ? '销' : '运', 'avatar');

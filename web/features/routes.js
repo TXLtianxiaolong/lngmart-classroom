@@ -40,7 +40,7 @@ export function showRoutes({ routeDirectory }) {
       updated: dateLabel(route.updatedAt),
       action: routeDetailLink(route),
     })),
-    placeholder: '搜索线路编码、货源地或配送区域',
+    placeholder: '搜索线路编码、货源地或配送区域…',
     searchValue: ({ code, sourceSiteName, sourceCode, region }) =>
       [code, sourceSiteName, sourceCode, region].join(' '),
     filters: [{ key: 'status', label: '线路状态', options: routeStatuses, all: '全部状态' }],

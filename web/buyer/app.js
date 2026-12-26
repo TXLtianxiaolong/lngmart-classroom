@@ -1,4 +1,5 @@
 import { element, button, showBalance } from '../ui.js';
+import { renderQuotes, renderOrders } from './trade.js';
 import { icon } from '../icons.js';
 import { editorButton } from '../features/catalog-editor.js';
 import {
@@ -12,8 +13,8 @@ import {
 import { findAddress, readBuyerProfile } from './profile.js';
 
 const tabs = {
-  quotes: { title: '采购报价', icon: 'tag', pending: true },
-  orders: { title: '我的订单', icon: 'order', pending: true },
+  quotes: { title: '采购报价', icon: 'tag' },
+  orders: { title: '我的订单', icon: 'order' },
   profile: { title: '买家资料', icon: 'person' },
 };
 const params = new URLSearchParams(location.search);
@@ -25,6 +26,17 @@ const content = document.getElementById('buyer-content');
 const refresh = document.getElementById('refresh');
 const title = document.getElementById('title');
 const back = document.getElementById('back');
+const identity = document.getElementById('buyer-identity');
+const crumb = document.getElementById('buyer-crumb');
+
+function showIdentity(view) {
+  const avatar = element('span', '采', 'avatar');
+  avatar.setAttribute('aria-hidden', 'true');
+  identity.replaceChildren(avatar, element('span', view.buyerName, 'identity-name'));
+  identity.title = view.displayName + ' · ' + view.buyerName;
+  identity.append(element('span', view.displayName, 'sr-only'));
+  identity.hidden = false;
+}
 
 function badge(label, positive) {
   return element('span', label, positive ? 'badge positive' : 'badge');
@@ -130,15 +142,23 @@ async function load() {
   const request = new AbortController();
   current = request;
   refresh.disabled = true;
+  identity.hidden = true;
+  content.setAttribute('aria-busy', 'true');
   const status = element('div', undefined, 'status-panel');
   status.setAttribute('role', 'status');
   status.dataset.kind = 'loading';
-  status.textContent = '正在读取买家资料…';
+  status.textContent = '正在读取' + title.textContent + '…';
   content.replaceChildren(status);
   try {
     const view = await readBuyerProfile({ signal: request.signal });
     if (request.signal.aborted) return;
-    if (detail) renderAddress(view, request.signal);
+    showIdentity(view);
+    if (active === 'orders') {
+      await renderOrders(content, request.signal, view);
+      return;
+    }
+    if (active === 'quotes') renderQuotes(content, view, request.signal);
+    else if (detail) renderAddress(view, request.signal);
     else renderProfile(view);
   } catch (error) {
     if (request.signal.aborted) return;
@@ -147,28 +167,30 @@ async function load() {
     retry.addEventListener('click', load);
     status.replaceChildren(element('p', error.message), retry);
   } finally {
-    if (current === request) refresh.disabled = false;
+    if (current === request) {
+      refresh.disabled = false;
+      content.setAttribute('aria-busy', 'false');
+    }
   }
 }
 
 title.textContent = detail ? '收货地详情' : tab.title;
-document.title = title.textContent + ' · 买家端 · LNGMart';
-for (const link of document.querySelectorAll('.buyer-tabs a')) {
+crumb.textContent = title.textContent;
+document.title = title.textContent + ' · 买家工作台 · LNGMart';
+document.getElementById('buyer-environment').prepend(icon('book', 18));
+for (const link of document.querySelectorAll('.buyer-menu a')) {
   link.prepend(icon(tabs[link.dataset.key].icon, 22));
   if (link.dataset.key === active) link.setAttribute('aria-current', 'page');
 }
 if (detail) {
-  back.append(icon('chevron'));
+  back.textContent = '返回资料';
   back.hidden = false;
 }
-if (tab.pending) {
-  title.after(element('span', '待实现', 'badge'));
-} else {
-  refresh.prepend(icon('refresh', 16));
-  refresh.hidden = false;
-  refresh.addEventListener('click', load);
-  window.addEventListener('pageshow', (event) => {
-    if (event.persisted) load();
-  });
-  load();
-}
+refresh.prepend(icon('refresh', 16));
+refresh.hidden = false;
+refresh.addEventListener('click', load);
+window.addEventListener('pagehide', () => current?.abort());
+window.addEventListener('pageshow', (event) => {
+  if (event.persisted) load();
+});
+load();

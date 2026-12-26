@@ -10,6 +10,10 @@
   --color-border: #dfe5ef;
   --color-success: #087652;
   --color-success-surface: #e8f7f0;
+  --color-warning: #8a5a00;
+  --color-warning-surface: #fff6db;
+  --color-neutral: #475569;
+  --color-neutral-surface: #f1f5f9;
   --color-danger: #b32d38;
   --color-danger-surface: #fff0f1;
   --space-1: 4px;

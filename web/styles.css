@@ -8,6 +8,7 @@
   background: var(--color-canvas);
   font-synthesis: none;
   -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: rgb(32 86 220 / 14%);
   --gutter: clamp(20px, 2.5vw, 44px);
   --table-heading: #f5f7fb;
   --line: #e9edf4;
@@ -39,6 +40,10 @@ h3 {
   line-height: 1.38;
   font-weight: 650;
   letter-spacing: -0.02em;
+}
+h1,
+h2 {
+  text-wrap: balance;
 }
 h1 {
   font-size: clamp(24px, 2.1vw, 32px);
@@ -124,7 +129,7 @@ a {
   overflow: auto;
 }
 .masthead {
-  padding: 26px 0 0 clamp(20px, 1.8vw, 30px);
+  padding: 26px 0 0 max(clamp(20px, 1.8vw, 30px), env(safe-area-inset-left));
 }
 .wordmark {
   display: flex;
@@ -165,7 +170,6 @@ a {
   color: #35435c;
   font-weight: 500;
   border-radius: 9px;
-  transition: background-color 0.14s;
 }
 .menu-group .icon {
   color: #63728b;
@@ -205,7 +209,8 @@ a {
 .toolbar {
   height: 66px;
   gap: 24px;
-  padding: 0 var(--gutter);
+  padding: 0 max(var(--gutter), env(safe-area-inset-right)) 0
+    max(var(--gutter), env(safe-area-inset-left));
   border-bottom: 1px solid var(--color-border);
   justify-content: space-between;
   background: #fff;
@@ -292,7 +297,8 @@ a {
 .page {
   max-width: 1570px;
   margin: 0 auto;
-  padding: clamp(24px, 2.4vw, 40px) var(--gutter) 48px;
+  padding: clamp(24px, 2.4vw, 40px) max(var(--gutter), env(safe-area-inset-right))
+    max(48px, env(safe-area-inset-bottom)) max(var(--gutter), env(safe-area-inset-left));
 }
 .page-heading,
 .page-heading-main,
@@ -375,10 +381,6 @@ select {
   border-radius: var(--radius-control);
   padding: 8px 12px;
   line-height: 1.45;
-  transition:
-    border-color 0.15s,
-    box-shadow 0.15s,
-    background-color 0.15s;
 }
 input,
 textarea,
@@ -850,7 +852,7 @@ input:disabled {
     display: flex;
     align-items: center;
     background: white;
-    padding: 0 0 0 var(--gutter);
+    padding: 0 0 0 max(var(--gutter), env(safe-area-inset-left));
   }
   .wordmark {
     gap: 5px;
@@ -862,7 +864,7 @@ input:disabled {
     height: auto;
     gap: 0;
     border: 0;
-    padding-inline: 8px var(--gutter);
+    padding-inline: 8px max(var(--gutter), env(safe-area-inset-right));
   }
   .toolbar-actions {
     gap: 14px;
@@ -931,9 +933,12 @@ input:disabled {
     font-size: 23px;
   }
   .button.refresh {
-    min-height: 38px;
+    min-height: 44px;
     padding: 6px 12px;
     font-size: 13px;
+  }
+  .back-button {
+    min-height: 44px;
   }
   #page-content {
     gap: 16px;

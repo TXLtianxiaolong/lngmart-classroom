@@ -106,6 +106,8 @@ export function searchControls(placeholder) {
   input.type = 'search';
   input.name = 'keyword';
   input.placeholder = placeholder;
+  input.autocomplete = 'off';
+  input.spellcheck = false;
   searchField.append(icon('search', 18), input);
   filter.append(searchField, button('查询', 'submit', 'button primary'), button('重置', 'reset'));
   return { filter, input };

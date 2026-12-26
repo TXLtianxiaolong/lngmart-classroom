@@ -6,7 +6,7 @@
 
 ## 按任务查找开发入口
 
-按[项目首页](../README.md)启动服务。交易页面起初只显示「待实现」。编号对应[学生任务卡](../docs/student-tasks/README.md)，下列链接使用默认端口 3000。
+按[项目首页](../README.md)启动服务。`add-lng-delivery-trade` 已将原先六个「待实现」入口替换为真实交易页面；编号对应[学生任务卡](../docs/student-tasks/README.md)，下列链接使用默认端口 3000。
 
 | 任务        | 业务入口                                                                                                                                                          | 页面标识                                |
 | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- |
@@ -18,10 +18,12 @@
 | 06 结算查账 | 运营[资金流水](http://127.0.0.1:3000/?page=ops-ledger)、[企业账户](http://127.0.0.1:3000/?page=ops-accounts)，买家[资料](http://127.0.0.1:3000/buyer/)            | `ops-ledger`、`ops-accounts`、`profile` |
 
 1. 阅读[当前规格](../openspec/specs/)，按本次任务审查 proposal、specs、design 和 tasks，执行 `pnpm exec openspec validate <变更名> --strict`。[OpenSpec 命令说明](https://github.com/Fission-AI/OpenSpec/blob/main/docs/commands.md)
-2. **卖家与运营**　在[后台页面注册表](../web/app.js)的 `pages` 中找到对应菜单，用自己的 `render` 替换该项的 `pending: true`。第二个参数 `requestOptions` 提供角色请求头和中止信号。
-3. **买家**　查看 [H5 入口](../web/buyer/index.html)、[页面脚本](../web/buyer/app.js)和[样式](../web/buyer/styles.css)。除了调整 `tabs`，还要在 `load` 中按标签分配读取、渲染与重试操作。保留[资料页](../web/buyer/profile.js)和收货地详情。
-4. **服务端**　复用[启动查询](../server/bootstrap.js)中的记录 ID，注意目录和可选项的差异。站点、线路和接口说明见[基础资料](catalog.md)。新增脚本、样式和 API 需要在[服务入口](../server/index.js)注册。通过[数据库初始化](../server/database.js)分别验证新库和旧库升级。
-5. **测试**　检查[菜单与接口测试](../tests/server.test.js)和[基础资料测试](../tests/catalog.test.js)，仅替换本次动作的留白断言。保留[买家资料测试](../tests/buyer.test.js)，按本次开发目标补充成功、失败、权限及刷新读回场景。
+2. **卖家与运营**　在[后台页面注册表](../web/app.js)的 `pages` 中定位六个交易入口。`seller-quotes`、`seller-orders` 由 [卖家交易页面](../web/features/seller-trade.js)渲染，`ops-deposits`、`ops-ledger` 由[运营交易页面](../web/features/ops-trade.js)渲染，`sources`、`routes` 仍沿用基础目录；`ops-accounts` 仍为只读账户查询。新增页面沿用 `render` 与请求选项，不再恢复 `pending: true`。
+3. **买家**　[买家端](../web/buyer/app.js)沿用与卖家、运营相同的共享工作台外壳，保留 `quotes`、`orders`、`profile` 三个菜单入口并默认打开资料页。`quotes`、`orders` 在 [H5 交易页面](../web/buyer/trade.js)中读取交易接口并处理重试，[资料页](../web/buyer/profile.js)与收货地详情保持原有角色校验和响应式布局。
+4. **服务端**　交易接口从[交易路由器](../server/trade/router.js)进入，按[联调契约](../openspec/changes/add-lng-delivery-trade/api.md)分为报价、订单、资金和凭证模块。复用[启动查询](../server/bootstrap.js)中的记录 ID；站点、线路和基础接口见[基础资料](catalog.md)。新脚本或样式在[服务入口](../server/index.js)白名单登记，交易表通过[数据库初始化](../server/database.js)的 `004-trade.sql` 迁移，分别验证新库、旧库升级、失败回滚与重启。
+5. **测试**　[交易契约测试](../tests/trade-contract.test.js)覆盖权限、状态、金额、补款、凭证、迁移和重放；[交易 HTTP 测试](../tests/trade-http.test.js)覆盖真实请求错误映射。保留基础目录与买家资料回归，三端流程用[浏览器验收脚本](../scripts/trade-browser.cjs)在桌面与 390px 下操作真实页面。
+
+浏览器验收脚本需要运行环境中可解析 `playwright`（未写入项目运行时依赖），默认使用本机 Edge，可用 `PLAYWRIGHT_CHANNEL` 指定其他 Playwright 浏览器通道。项目根目录执行 `node scripts/trade-browser.cjs`；脚本使用独立临时 SQLite，将真实页面截图写入系统临时目录并输出单号、重启复查结果。核对后可归档到 `output/playwright/trade-ux/`；归档目录不纳入 Git。
 
 ## 代码和数据
 
@@ -42,7 +44,7 @@
 | 信息顺序   | 每页用一个业务标题，金额带单位，重要数据易扫读。沿用「货源地」「收货地」「冻结金额」「可用余额」等术语。                                                                                 |
 | 页面状态   | 请求中显示进度，空状态说明下一步，失败保留重试入口，成功后显示读取到的数据。                                                                                                             |
 | 动作反馈   | 提交中的操作给出明确反馈，重复点击受控。状态变化之后重新读取订单或账务结果。                                                                                                             |
-| 响应与操作 | 后台和买家 H5 在桌面和 390px 宽度均可使用，按 Tab 能到达操作项并看到焦点。窄屏能滚动至主要内容和操作，底部导航不遮挡内容。                                                               |
+| 响应与操作 | 后台和买家端在桌面和 390px 宽度均可使用，按 Tab 能到达操作项并看到焦点。三端共用工作台导航，窄屏能滚动至主要内容和操作，导航不遮挡内容。                                                 |
 | 文字与颜色 | 状态同时提供文字，颜色用于辅助识别。价格、吨位和账户数值按统一单位格式显示。买家企业通过时显示「已审核」，课堂收货地保存后直接显示「可用」，有效合同为「生效中」，已启用账户为「正常」。 |
 
 当次变更涉及界面时，在可运行的目标端打开成功状态，再验证适用的加载、空数据、错误与恢复。角色切换同时确认旧角色信息撤下。截图配实际操作结果一并交给同伴复核。

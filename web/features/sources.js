@@ -44,7 +44,7 @@ export function showSources({ sourceDirectory, catalogWritable }) {
       updated: dateLabel(site.updatedAt),
       action: directoryLink('source-detail', site.id, '查看详情', '查看' + site.name + '详情'),
     })),
-    placeholder: '搜索名称、编码、区域或地址',
+    placeholder: '搜索名称、编码、区域或地址…',
     searchValue: ({ name, code, region, address, kindText }) =>
       [name, code, region, address, kindText].join(' '),
     filters: [

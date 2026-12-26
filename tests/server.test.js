@@ -127,7 +127,7 @@ test('known endpoints enforce the read-only contract and hide local data files',
       '/miniapp/pages/order-detail/index.wxml',
       '/assets/seed.json',
       '/node_modules/leaflet/package.json',
-      '/api/orders',
+      '/api/unknown-orders',
     ]) {
       const unknown = await fetch(origin + path);
       assert.equal(unknown.status, 404, path);
@@ -211,14 +211,14 @@ test('the local server serves the web entry, scripts, and shared theme', async (
   });
 });
 
-test('交易菜单保留原地址，初始版不提供交易页面脚本及业务查询', async () => {
+test('交易菜单保留原地址，按角色提供交易查询', async () => {
   await withServer(':memory:', async (origin) => {
     for (const page of ['seller-quotes', 'seller-orders', 'ops-deposits', 'ops-ledger']) {
       const entry = await fetch(origin + '/?page=' + page);
       assert.equal(entry.status, 200, page);
       assert.match(await entry.text(), /id="workspace-menu"/);
-      const feature = await fetch(origin + '/features/' + page + '.js');
-      assert.equal(feature.status, 404, page);
+      const feature = await fetch(origin + '/features/' + page.split('-')[0] + '-trade.js');
+      assert.equal(feature.status, 200, page);
     }
     for (const [role, path] of [
       ['seller', '/api/quotes'],
@@ -230,12 +230,13 @@ test('交易菜单保留原地址，初始版不提供交易页面脚本及业�
       const response = await fetch(origin + path, {
         headers: { Authorization: `Bearer classroom-${role}` },
       });
-      assert.equal(response.status, 404, path);
+      assert.equal(response.status, 200, path);
+      assert.deepEqual(await response.json(), []);
     }
   });
 });
 
-test('classroom trade pages do not expose transaction writes', async () => {
+test('交易写入拒绝未知端点和空白提交', async () => {
   await withServer(':memory:', async (origin) => {
     const writeEndpoints = [
       ['seller', '/api/quotes'],
@@ -254,8 +255,14 @@ test('classroom trade pages do not expose transaction writes', async () => {
         method: 'POST',
         headers: { Authorization: `Bearer classroom-${role}` },
       });
-      assert.equal(response.status, 404, path);
-      assert.equal((await response.json()).error.code, 'NOT_FOUND');
+      const known = [
+        '/api/quotes',
+        '/api/deposits',
+        '/api/orders',
+        '/api/orders/classroom-order/accept',
+      ].includes(path);
+      assert.equal(response.status, known ? 422 : 404, path);
+      assert.equal((await response.json()).error.code, known ? 'INVALID_INPUT' : 'NOT_FOUND');
     }
     const ops = await bootstrap(origin, 'ops');
     assert.equal(ops.accounts[0].totalFen, 0);

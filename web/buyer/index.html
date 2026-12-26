@@ -11,36 +11,60 @@
     <link rel="stylesheet" href="/directory.css" />
     <link rel="stylesheet" href="/location-map.css" />
     <link rel="stylesheet" href="/catalog.css" />
+    <link rel="stylesheet" href="/trade.css" />
     <link rel="stylesheet" href="/buyer/styles.css" />
     <script type="module" src="/buyer/app.js"></script>
   </head>
   <body class="buyer">
     <a class="skip-link" href="#main-content">跳至主要内容</a>
-    <header class="buyer-bar">
-      <div class="buyer-bar-inner">
-        <span class="wordmark"
-          ><img src="/assets/brand.svg" alt="" width="32" height="36" />LNGMart</span
-        >
-        <nav class="role-switch" aria-label="切换课堂工作台">
-          <a href="/?page=sources">卖家后台</a>
-          <a href="/?page=ops-accounts">运营后台</a>
-          <a href="/buyer/" aria-current="true">买家端</a>
+    <div class="workspace">
+      <aside class="sidebar">
+        <header class="masthead">
+          <span class="wordmark" translate="no"
+            ><img src="/assets/brand.svg" alt="" width="34" height="38" />LNGMart</span
+          >
+          <span class="sr-only">买家工作台</span>
+        </header>
+        <nav id="workspace-menu" class="buyer-menu" aria-label="买家菜单">
+          <div class="menu-group">
+            <p class="menu-label">我的采购</p>
+            <ul>
+              <li><a href="/buyer/?page=quotes" data-key="quotes">采购报价</a></li>
+              <li><a href="/buyer/?page=orders" data-key="orders">我的订单</a></li>
+              <li><a href="/buyer/" data-key="profile">买家资料</a></li>
+            </ul>
+          </div>
         </nav>
+        <div class="environment" id="buyer-environment">课堂环境</div>
+      </aside>
+      <div class="workspace-body">
+        <header class="toolbar">
+          <nav class="breadcrumbs" aria-label="当前位置">
+            <span>买家工作台</span>
+            <span class="breadcrumb-separator" aria-hidden="true">/</span>
+            <strong id="buyer-crumb">买家资料</strong>
+          </nav>
+          <div class="toolbar-actions">
+            <nav class="role-switch" aria-label="切换课堂工作台">
+              <a href="/?page=sources">卖家后台</a>
+              <a href="/?page=ops-accounts">运营后台</a>
+              <a href="/buyer/" aria-current="page">买家端</a>
+            </nav>
+            <div class="current-identity" id="buyer-identity" hidden></div>
+          </div>
+        </header>
+        <main id="main-content" class="page" tabindex="-1">
+          <div class="page-heading">
+            <div class="page-heading-main">
+              <a id="back" class="button back-button" href="/buyer/" hidden></a>
+              <h1 id="title"></h1>
+            </div>
+            <button id="refresh" class="button refresh" type="button" hidden>刷新</button>
+          </div>
+          <div id="buyer-content"></div>
+          <noscript>请启用 JavaScript 后打开买家端。</noscript>
+        </main>
       </div>
-    </header>
-    <main id="main-content" tabindex="-1">
-      <div class="buyer-heading">
-        <a id="back" href="/buyer/" aria-label="返回买家资料" hidden></a>
-        <h1 id="title"></h1>
-        <button id="refresh" class="button refresh" type="button" hidden>刷新</button>
-      </div>
-      <div id="buyer-content"></div>
-      <noscript>请启用 JavaScript 后打开买家端。</noscript>
-    </main>
-    <nav class="buyer-tabs" aria-label="买家菜单">
-      <a href="/buyer/?page=quotes" data-key="quotes">报价</a>
-      <a href="/buyer/?page=orders" data-key="orders">订单</a>
-      <a href="/buyer/" data-key="profile">资料</a>
-    </nav>
+    </div>
   </body>
 </html>

@@ -84,7 +84,7 @@ function directory(routes) {
       state: routeBadge(route),
       action: detailLink(route),
     })),
-    placeholder: '搜索线路、货源地或收货地',
+    placeholder: '搜索线路、货源地或收货地…',
     searchValue: (row) =>
       [
         row.code,

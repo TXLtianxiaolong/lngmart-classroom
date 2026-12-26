@@ -9,12 +9,14 @@ import { findIdentity, readBootstrap, readSetup } from './bootstrap.js';
 import { openClassroomDatabase } from './database.js';
 import { createGeocoder } from './geocode.js';
 
+import { tradeRoute, transaction } from './trade/router.js';
 const index = { file: 'index.html', type: 'text/html; charset=utf-8' };
 const buyerIndex = { file: 'buyer/index.html', type: 'text/html; charset=utf-8' };
 const staticFiles = new Map([
   ['/setup', { file: 'setup.html', type: index.type }],
   ['/setup/', { file: 'setup.html', type: index.type }],
   ['/catalog.css', { file: 'catalog.css', type: 'text/css; charset=utf-8' }],
+  ['/trade.css', { file: 'trade.css', type: 'text/css; charset=utf-8' }],
   ['/buyer', buyerIndex],
   ['/buyer/', buyerIndex],
   ['/buyer/index.html', buyerIndex],
@@ -42,6 +44,10 @@ const staticFiles = new Map([
     },
   ],
   ...[
+    'trade.js',
+    'buyer/trade.js',
+    'features/seller-trade.js',
+    'features/ops-trade.js',
     'app.js',
     'setup.js',
     'buyer/app.js',
@@ -104,6 +110,29 @@ async function handleRequest(db, request, response, settings) {
     } catch (error) {
       if (!(error instanceof CatalogError)) throw error;
       return sendError(response, error.status, error.code, error.message);
+    }
+  }
+  const route = tradeRoute.exec(path);
+  if (route) {
+    try {
+      return sendJson(response, 200, await transaction(db, request, route, settings.readOnly));
+    } catch (e) {
+      if (!e.status) throw e;
+      return sendError(
+        response,
+        e.status,
+        e.code ||
+          {
+            401: 'UNAUTHORIZED',
+            403: 'FORBIDDEN',
+            404: 'NOT_FOUND',
+            405: 'METHOD_NOT_ALLOWED',
+            409: 'CONFLICT',
+            413: 'PAYLOAD_TOO_LARGE',
+          }[e.status] ||
+          'INVALID_INPUT',
+        e.message,
+      );
     }
   }
   const asset = staticFiles.get(path);

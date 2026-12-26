@@ -109,6 +109,7 @@ export function toBuyerView(payload) {
       settlementBasis: settlementBasisLabel(contract.settlementBasis),
       expiresOn: contract.status === 'INVALID' ? '待核对' : contract.expiresAt.slice(0, 10),
     },
+    availableFen: account?.availableFen,
     account: account && {
       active: account.status === 'ACTIVE',
       status: account.status === 'ACTIVE' ? '正常' : statusLabel(account.status),

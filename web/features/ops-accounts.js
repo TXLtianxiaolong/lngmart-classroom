@@ -59,7 +59,7 @@ export function showOpsAccounts({ buyers, accounts }) {
         available: account ? formatYuan(account.availableFen) : null,
       };
     }),
-    placeholder: '搜索买家企业',
+    placeholder: '搜索买家企业…',
     searchValue: ({ name }) => name,
     emptyMessage: '当前暂无买家企业。',
   });

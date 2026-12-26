@@ -12,12 +12,7 @@ function renderBalance(summary, rows) {
   const customer = rows.length === 1 ? rows[0] : null;
   summary.hidden = !customer?.account;
   if (summary.hidden) return;
-  showBalance(
-    summary,
-    customer.name,
-    stateBadge(customer.account.status, 'ACTIVE', '正常'),
-    customer,
-  );
+  showBalance(summary, customer.name, accountBadge(customer.account), customer);
 }
 
 function contractBadge(status) {
@@ -26,8 +21,19 @@ function contractBadge(status) {
   return stateBadge(status, 'ACTIVE', '生效中');
 }
 
-export function showOpsAccounts({ buyers, accounts }) {
-  const accountsByBuyer = new Map(accounts.map((account) => [account.buyerId, account]));
+function accountBadge(account) {
+  if (account.restricted) return element('span', '暂停新增占用', 'badge');
+  return stateBadge(account.status, 'ACTIVE', '正常');
+}
+
+export function showOpsAccounts({ buyers, accounts, restrictedBuyerIds = [] }) {
+  const restricted = new Set(restrictedBuyerIds);
+  const accountsByBuyer = new Map(
+    accounts.map((account) => [
+      account.buyerId,
+      { ...account, restricted: restricted.has(account.buyerId) },
+    ]),
+  );
   const summary = element('section', undefined, 'balance-overview');
   summary.setAttribute('aria-label', '账户余额');
   const list = searchableList({
@@ -53,7 +59,7 @@ export function showOpsAccounts({ buyers, accounts }) {
         review: stateBadge(buyer.status, 'APPROVED', '已审核'),
         contract: contractBadge(buyer.contractStatus),
         settlementBasis: buyer.contractStatus ? settlementBasisLabel(buyer.settlementBasis) : null,
-        status: account ? stateBadge(account.status, 'ACTIVE', '正常') : '未开立',
+        status: account ? accountBadge(account) : '未开立',
         total: account ? formatYuan(account.totalFen) : null,
         reserved: account ? formatYuan(account.reservedFen) : null,
         available: account ? formatYuan(account.availableFen) : null,

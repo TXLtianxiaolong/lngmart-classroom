@@ -127,7 +127,7 @@ test('known endpoints enforce the read-only contract and hide local data files',
       '/miniapp/pages/order-detail/index.wxml',
       '/assets/seed.json',
       '/node_modules/leaflet/package.json',
-      '/api/orders',
+      '/api/unknown-resource',
     ]) {
       const unknown = await fetch(origin + path);
       assert.equal(unknown.status, 404, path);
@@ -211,7 +211,7 @@ test('the local server serves the web entry, scripts, and shared theme', async (
   });
 });
 
-test('交易菜单保留原地址，初始版不提供交易页面脚本及业务查询', async () => {
+test('交易菜单保留原地址，授权的查询返回真实空列表', async () => {
   await withServer(':memory:', async (origin) => {
     for (const page of ['seller-quotes', 'seller-orders', 'ops-deposits', 'ops-ledger']) {
       const entry = await fetch(origin + '/?page=' + page);
@@ -230,12 +230,14 @@ test('交易菜单保留原地址，初始版不提供交易页面脚本及业�
       const response = await fetch(origin + path, {
         headers: { Authorization: `Bearer classroom-${role}` },
       });
-      assert.equal(response.status, 404, path);
+      assert.equal(response.status, 200, path);
+      const result = await response.json();
+      assert.deepEqual(result.quotes ?? result.orders ?? result.entries, []);
     }
   });
 });
 
-test('classroom trade pages do not expose transaction writes', async () => {
+test('交易入口拒绝空请求，原企业金额不变', async () => {
   await withServer(':memory:', async (origin) => {
     const writeEndpoints = [
       ['seller', '/api/quotes'],
@@ -254,8 +256,8 @@ test('classroom trade pages do not expose transaction writes', async () => {
         method: 'POST',
         headers: { Authorization: `Bearer classroom-${role}` },
       });
-      assert.equal(response.status, 404, path);
-      assert.equal((await response.json()).error.code, 'NOT_FOUND');
+      assert.equal(response.status, 400, path);
+      assert.equal((await response.json()).error.code, 'INVALID_JSON');
     }
     const ops = await bootstrap(origin, 'ops');
     assert.equal(ops.accounts[0].totalFen, 0);

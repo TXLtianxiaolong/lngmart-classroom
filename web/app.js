@@ -4,6 +4,7 @@ import { showSellerQuotes } from './features/seller-quotes.js';
 import { showSellerOrders } from './features/seller-orders.js';
 import { showOpsAccounts } from './features/ops-accounts.js';
 import { showOpsDeposits } from './features/ops-deposits.js';
+import { showOpsLedger } from './features/ops-ledger.js';
 import { mountAiDock } from './features/ai-dock.js';
 import {
   directoryLink,
@@ -101,7 +102,8 @@ const pages = {
   'ops-ledger': {
     role: 'ops',
     title: '资金流水',
-    pending: true,
+    summary: '按付款单号或订单号核对每笔变动后的余额。当前余额请查看企业账户。',
+    render: showOpsLedger,
   },
 };
 
@@ -140,6 +142,7 @@ function showNavigation() {
   refresh.hidden = ![
     'ops-accounts',
     'ops-deposits',
+    'ops-ledger',
     'sources',
     'routes',
     'seller-quotes',

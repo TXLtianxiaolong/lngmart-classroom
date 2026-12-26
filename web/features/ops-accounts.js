@@ -26,6 +26,12 @@ function contractBadge(status) {
   return stateBadge(status, 'ACTIVE', '生效中');
 }
 
+function ledgerLink(buyerId) {
+  const link = element('a', '查看流水', 'text-link directory-link');
+  link.href = '/?' + new URLSearchParams({ page: 'ops-ledger', buyerId });
+  return link;
+}
+
 export function showOpsAccounts({ buyers, accounts }) {
   const accountsByBuyer = new Map(accounts.map((account) => [account.buyerId, account]));
   const summary = element('section', undefined, 'balance-overview');
@@ -44,6 +50,7 @@ export function showOpsAccounts({ buyers, accounts }) {
       { key: 'total', label: '总余额（元）', amount: true },
       { key: 'reserved', label: '冻结金额（元）', amount: true },
       { key: 'available', label: '可用余额（元）', amount: true },
+      { key: 'ledger', label: '资金流水' },
     ],
     rows: buyers.map((buyer) => {
       const account = accountsByBuyer.get(buyer.id);
@@ -57,6 +64,7 @@ export function showOpsAccounts({ buyers, accounts }) {
         total: account ? formatYuan(account.totalFen) : null,
         reserved: account ? formatYuan(account.reservedFen) : null,
         available: account ? formatYuan(account.availableFen) : null,
+        ledger: account ? ledgerLink(buyer.id) : null,
       };
     }),
     placeholder: '搜索买家企业',

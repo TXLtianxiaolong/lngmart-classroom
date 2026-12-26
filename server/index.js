@@ -10,6 +10,7 @@ import { openClassroomDatabase } from './database.js';
 import { createGeocoder } from './geocode.js';
 import { QuoteError, createQuote, readQuotes } from './quotes.js';
 import { DepositError, createDeposit, readDeposits } from './deposits.js';
+import { readLedger } from './ledger.js';
 import {
   OrderError,
   acceptOrder,
@@ -83,6 +84,7 @@ const staticFiles = new Map([
     'features/ai-dock.js',
     'features/ops-accounts.js',
     'features/ops-deposits.js',
+    'features/ops-ledger.js',
   ].map((file) => ['/' + file, { file, type: 'text/javascript; charset=utf-8' }]),
 ]);
 
@@ -220,7 +222,7 @@ async function handleRequest(db, request, response, settings) {
     }
   }
   const asset = staticFiles.get(path);
-  if (!asset && !['/api/bootstrap', '/api/health', '/api/geocode'].includes(path)) {
+  if (!asset && !['/api/bootstrap', '/api/health', '/api/geocode', '/api/ledger'].includes(path)) {
     sendError(response, 404, 'NOT_FOUND', '没有找到这个地址。');
     return;
   }
@@ -232,6 +234,24 @@ async function handleRequest(db, request, response, settings) {
   if (path === '/api/health') {
     sendJson(response, 200, { status: 'ok' });
     return;
+  }
+  if (path === '/api/ledger') {
+    const identity = findIdentity(db, request.headers.authorization);
+    if (!identity) {
+      return sendError(response, 401, 'UNAUTHORIZED', '请选择有效的课堂身份。', {
+        'WWW-Authenticate': 'Bearer',
+      });
+    }
+    if (identity.role !== 'ops') {
+      return sendError(response, 403, 'FORBIDDEN', '只有运营身份可以查询资金流水。');
+    }
+    const params = new URLSearchParams(request.url.slice(path.length));
+    const ledger = readLedger(db, {
+      referenceNo: params.get('referenceNo')?.trim() || undefined,
+      buyerId: params.get('buyerId')?.trim() || undefined,
+      entryType: params.get('entryType')?.trim() || undefined,
+    });
+    return sendJson(response, 200, ledger);
   }
   if (path === '/api/bootstrap' || path === '/api/geocode') {
     const data = readBootstrap(db, request.headers.authorization);

@@ -9,8 +9,8 @@ import { test } from 'node:test';
 import { openClassroomDatabase } from '../server/database.js';
 import { createClassroomServer } from '../server/index.js';
 
-async function withServer(dbPath, run) {
-  const server = createClassroomServer({ dbPath });
+async function withServer(dbPath, run, { readOnly = false } = {}) {
+  const server = createClassroomServer({ dbPath, readOnly });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const origin = `http://127.0.0.1:${server.address().port}`;
@@ -127,7 +127,6 @@ test('known endpoints enforce the read-only contract and hide local data files',
       '/miniapp/pages/order-detail/index.wxml',
       '/assets/seed.json',
       '/node_modules/leaflet/package.json',
-      '/api/ledger',
     ]) {
       const unknown = await fetch(origin + path);
       assert.equal(unknown.status, 404, path);
@@ -210,6 +209,7 @@ test('the local server serves the web entry, scripts, and shared theme', async (
       ['/features/seller-orders.js', /javascript/],
       ['/features/ops-accounts.js', /javascript/],
       ['/features/ops-deposits.js', /javascript/],
+      ['/features/ops-ledger.js', /javascript/],
       ['/styles.css', /text\/css/],
       ['/tokens.css', /text\/css/],
     ]) {
@@ -221,25 +221,84 @@ test('the local server serves the web entry, scripts, and shared theme', async (
   });
 });
 
-test('未实现交易菜单保留原地址，不提供对应页面脚本及业务查询', async () => {
+test('买卖交易和运营查询菜单保留原地址', async () => {
   await withServer(':memory:', async (origin) => {
-    for (const page of ['ops-ledger']) {
+    for (const page of ['seller-quotes', 'seller-orders', 'ops-deposits', 'ops-ledger']) {
       const entry = await fetch(origin + '/?page=' + page);
       assert.equal(entry.status, 200, page);
       assert.match(await entry.text(), /id="workspace-menu"/);
-      const feature = await fetch(origin + '/features/' + page + '.js');
-      assert.equal(feature.status, 404, page);
     }
-    for (const page of ['seller-quotes', 'seller-orders', 'ops-deposits']) {
-      const entry = await fetch(origin + '/?page=' + page);
-      assert.equal(entry.status, 200, page);
-    }
-    for (const [role, path] of [['ops', '/api/ledger']]) {
-      const response = await fetch(origin + path, {
-        headers: { Authorization: `Bearer classroom-${role}` },
+  });
+});
+
+test('资金流水只向运营开放 GET，请求参数不能冒充运营', async () => {
+  await withServer(':memory:', async (origin) => {
+    const url = origin + '/api/ledger?role=ops';
+    for (const [role, status, code] of [
+      [null, 401, 'UNAUTHORIZED'],
+      ['invalid', 401, 'UNAUTHORIZED'],
+      ['buyer', 403, 'FORBIDDEN'],
+      ['seller', 403, 'FORBIDDEN'],
+    ]) {
+      const response = await fetch(url, {
+        headers: role ? { Authorization: `Bearer classroom-${role}` } : {},
       });
-      assert.equal(response.status, 404, path);
+      assert.equal(response.status, status);
+      if (status === 401) assert.equal(response.headers.get('www-authenticate'), 'Bearer');
+      const payload = await response.json();
+      assert.equal(payload.error.code, code);
+      assert.equal(payload.entries, undefined);
     }
+    const headers = { Authorization: 'Bearer classroom-ops' };
+    for (const method of ['POST', 'PUT', 'DELETE']) {
+      const response = await fetch(url, { method, headers });
+      assert.equal(response.status, 405);
+      assert.equal(response.headers.get('allow'), 'GET');
+      assert.equal((await response.json()).error.code, 'METHOD_NOT_ALLOWED');
+    }
+    const response = await fetch(url, { headers });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { entries: [] });
+  });
+});
+
+test('只读实例支持按付款单号、买家和类型查询，去除首尾空白并忽略空条件', async () => {
+  await withDatabaseFile(async (dbPath) => {
+    const headers = { Authorization: 'Bearer classroom-ops' };
+    const paymentNo = 'PAY+06&账';
+    await withServer(dbPath, async (origin) => {
+      const response = await fetch(origin + '/api/deposits', {
+        method: 'POST',
+        headers: { ...headers, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ buyerId: 'buyer-01', paymentNo, amountFen: 12345 }),
+      });
+      assert.equal(response.status, 201);
+    });
+    await withServer(
+      dbPath,
+      async (origin) => {
+        async function query(filters) {
+          const url = origin + '/api/ledger?' + new URLSearchParams(filters);
+          const response = await fetch(url, { headers });
+          assert.equal(response.status, 200);
+          assert.equal(response.headers.get('cache-control'), 'no-store');
+          return (await response.json()).entries;
+        }
+        const entries = await query({
+          referenceNo: ' ' + paymentNo + ' ',
+          buyerId: ' buyer-01 ',
+          entryType: ' DEPOSIT ',
+        });
+        assert.equal(entries.length, 1);
+        assert.equal(entries[0].referenceNo, paymentNo);
+        assert.equal(entries[0].amountFen, 12345);
+        assert.deepEqual(await query({ referenceNo: ' ', buyerId: '', entryType: ' ' }), entries);
+        assert.deepEqual(await query({ referenceNo: 'PAY' }), []);
+        assert.deepEqual(await query({ buyerId: 'buyer-other' }), []);
+        assert.deepEqual(await query({ entryType: 'UNKNOWN' }), []);
+      },
+      { readOnly: true },
+    );
   });
 });
 

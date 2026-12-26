@@ -63,9 +63,33 @@
 .source-directory .list-toolbar .filters {
   margin-left: auto;
 }
+.ledger-value {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.ledger-panel .ledger-DEPOSIT,
+.ledger-panel .ledger-UNFREEZE {
+  color: var(--color-success);
+}
+.ledger-panel .ledger-FREEZE {
+  color: var(--color-accent);
+}
+.ledger-panel .ledger-DEDUCT {
+  color: var(--color-text);
+}
+.ledger-panel .badge::before {
+  background: currentColor;
+}
 .directory-panel .table-scroll td:not(.empty-cell),
 .related-table .table-scroll td:not(.empty-cell) {
   overflow-wrap: anywhere;
+}
+
+@media (min-width: 380px) and (max-width: 940px) {
+  .ledger-panel .table-scroll td:not(.empty-cell) {
+    grid-template-columns: 124px minmax(0, 1fr);
+  }
 }
 
 @media (min-width: 941px) {

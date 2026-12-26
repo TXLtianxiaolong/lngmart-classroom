@@ -11,7 +11,7 @@
 ### New Capabilities
 
 - `order-recovery` 刷新恢复
-- `weighbridge-evidence` 磅单原件与识别
+- `weighbridge-evidence` 磅单上传与核对
 - `contract-metering` 计量快照
 - `ledger-audit` 冲正与自动对账
 - `funds-history` 资金时间线

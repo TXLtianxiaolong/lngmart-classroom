@@ -114,22 +114,11 @@ test('装卸分离、跨单隔离、历史版本原件与权限受控预览', as
     'image/jpeg',
   );
   const path = '/api/proofs/' + loadFileId;
-  const detect = '/api/proofs/ocr?fileId=' + loadFileId;
-  await api('buyer', detect, 403, '');
-  const python = process.env.CLASSROOM_OCR_PYTHON;
-  try {
-    process.env.CLASSROOM_OCR_PYTHON = join(tmpdir(), crypto.randomUUID(), 'no-python');
-    await api('seller', detect, 503, '');
-  } finally {
-    if (python === undefined) delete process.env.CLASSROOM_OCR_PYTHON;
-    else process.env.CLASSROOM_OCR_PYTHON = python;
-  }
   await api('buyer', path, 404);
   await trade('seller', { ...proof, orderId: await place(), loadFileId }, 409);
   await trade('seller', { ...proof, orderId, loadFileId, unloadFileId: loadFileId }, 409);
   await api('buyer', path, 404);
   await trade('seller', { ...proof, orderId, loadFileId, unloadFileId });
-  await api('seller', detect, 404, '');
   await upload(409);
   db.exec(
     "INSERT INTO sellers VALUES('s2','其他卖家');INSERT INTO identities VALUES('u2','seller','s2','其他','classroom-other')",

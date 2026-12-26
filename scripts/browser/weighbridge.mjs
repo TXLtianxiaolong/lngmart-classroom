@@ -96,13 +96,10 @@ try {
         mimeType: 'image/png',
         buffer: Buffer.from(ticket, 'base64'),
       });
-      await click('识别装货磅单');
-      const apply = p.getByRole('button', { name: '核对并填入装货净重' });
-      await apply.waitFor({ timeout: 50000 });
+      await p.getByAltText('装货磅单').waitFor();
       assert.equal(await field('loaded').inputValue(), '');
-      await apply.click();
-      assert.equal(await field('loaded').inputValue(), '20');
-      assert.equal(await field('loadProof').inputValue(), 'LNG20261226001');
+      assert.equal(await field('loadProof').inputValue(), '');
+      await fill({ loaded: '20', loadProof: 'LNG20261226001' });
       await check('fulfill');
       await post('提交交货资料');
       await go('orders');

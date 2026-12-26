@@ -59,28 +59,16 @@ function authorized(db, user, orderId) {
 }
 
 let processing = 0;
-async function runImage(data, mode) {
+async function validateImage(data, mime) {
   if (processing >= 2) fail(429, '磅单正在处理中，请稍后重试。');
-  const ocr = mode === 'ocr';
-  const python =
-    process.env.CLASSROOM_OCR_PYTHON ||
-    fileURLToPath(
-      new URL(
-        '../output/proof-ocr/' +
-          (process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python'),
-        import.meta.url,
-      ),
-    );
-  const script = fileURLToPath(
-    new URL(ocr ? './proof-ocr.py' : './proof-image.js', import.meta.url),
-  );
+  const script = fileURLToPath(new URL('./proof-image.js', import.meta.url));
   processing++;
   try {
     return await new Promise((resolve, reject) => {
       const child = execFile(
-        ocr ? python : process.execPath,
-        [script, mode],
-        { windowsHide: true, timeout: ocr ? 45000 : 10000, maxBuffer: 65536 },
+        process.execPath,
+        [script, mime],
+        { windowsHide: true, timeout: 10000, maxBuffer: 65536 },
         (err, out) => {
           if (err) return reject(err);
           try {
@@ -94,7 +82,6 @@ async function runImage(data, mode) {
       child.stdin.end(data);
     });
   } catch {
-    if (ocr) fail(503, '本地识别暂不可用，请对照原件手工录入。');
     fail(400, '图片损坏或尺寸超限，请使用 1200 万像素以内的 PNG 或 JPEG。');
   } finally {
     processing--;
@@ -129,7 +116,7 @@ async function upload(db, user, request, params) {
   }
   if (!size) fail(400, '请上传非空图片。');
   const image = Buffer.concat(chunks);
-  await runImage(image, mime);
+  await validateImage(image, mime);
   db.exec('BEGIN IMMEDIATE');
   try {
     check();
@@ -158,18 +145,6 @@ export async function handleProofs(db, request, response, settings) {
       if (settings.readOnly || user.role !== 'seller') fail(403, '当前身份或实例不能提交磅单。');
       if (pathname === '/api/proofs')
         return json(response, 201, await upload(db, user, request, searchParams));
-      if (pathname === '/api/proofs/ocr') {
-        const file = db
-          .prepare(
-            'SELECT image,orderId,version FROM weighbridge_files WHERE id=? AND sellerId=? AND bound=0',
-          )
-          .get(searchParams.get('fileId'), user.subjectId);
-        if (!file) fail(404, '未找到待识别磅单。');
-        const row = authorized(db, user, file.orderId);
-        if (!editing.includes(row.status) || row.version + 1 !== file.version)
-          fail(409, '请刷新后重新上传。');
-        return json(response, 200, await runImage(file.image, 'ocr'));
-      }
     } else if (request.method === 'GET') {
       if (pathname === '/api/proofs') {
         const orderId = searchParams.get('orderId');

@@ -24,43 +24,11 @@ function preview(blob, caption) {
   return image;
 }
 
-function recognition(target, data, form, kind) {
-  const mismatch =
-    data.grossKg && data.tareKg && data.netKg && data.grossKg - data.tareKg !== data.netKg;
-  const lines = [
-    data.ticket,
-    data.plate,
-    data.time,
-    ...[
-      ['毛重', data.grossKg],
-      ['皮重', data.tareKg],
-      ['净重', data.netKg],
-    ].map(([key, n]) => (n ? key + ' ' + n / 1000 + ' 吨' : '')),
-  ].filter(Boolean);
-  const details = element('details');
-  const raw = element('p', data.text || '未检出清晰文字，请手填。');
-  raw.style.whiteSpace = 'pre-wrap';
-  details.append(element('summary', '识别原文'), raw);
-  target.replaceChildren(element('p', lines.join(' · ') || '请对照原件手工录入。'), details);
-  if (mismatch)
-    target.append(element('p', '毛重与皮重之差和净重不符，请手工核对。', 'trade-warning'));
-  if (!mismatch && data.netKg) {
-    const apply = button('核对并填入' + labels[kind] + '净重');
-    apply.addEventListener('click', () => {
-      form.elements.namedItem(kind + 'ed').value = String(data.netKg / 1000);
-      const ref = form.elements.namedItem(kind + 'Proof');
-      if (data.ticket && !ref.value.trim()) ref.value = data.ticket;
-      apply.textContent = '已填入，请复核后提交';
-    });
-    target.append(apply);
-  }
-}
-
 export function proofEditor(form, order, options) {
   const grid = form.querySelector('.form-grid');
   const note = element(
     'p',
-    '可选上传装卸磅单，支持 JPEG、非隔行 PNG，单张 ≤ 5 MiB、1200 万像素。识别仅作参考，请核对净重及原件编号。',
+    '可选上传装卸磅单，支持 JPEG、非隔行 PNG，单张 ≤ 5 MiB、1200 万像素。请对照原件填写重量和凭证引用。',
     'trade-note',
   );
   grid.after(note);
@@ -111,24 +79,7 @@ export function proofEditor(form, order, options) {
         hidden.value = id;
         file.setCustomValidity('');
         status.textContent = '已暂存，提交后本单双方可查看。';
-        const detect = button('识别' + label);
-        const result = element('div', undefined, 'trade-note');
-        detect.addEventListener('click', async () => {
-          detect.disabled = true;
-          result.textContent = '正在本地识别，请稍候…';
-          try {
-            const data = await request('/ocr?fileId=' + id, 'seller', {
-              method: 'POST',
-              signal: options.signal,
-            });
-            if (hidden.value === id) recognition(result, data, form, kind);
-          } catch (error) {
-            result.textContent = error.message;
-          } finally {
-            detect.disabled = false;
-          }
-        });
-        content.append(preview(image, label), detect, result);
+        content.append(preview(image, label));
       } catch (error) {
         if (file.files[0] !== image) return;
         status.textContent = error.message + ' 请重选或移除文件后手工填写。';

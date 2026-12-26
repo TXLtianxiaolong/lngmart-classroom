@@ -1194,3 +1194,68 @@ input:disabled {
     padding-inline: 10px;
   }
 }
+
+/* Seller / ops trading pages built on top of trading.css and trading-ui.js */
+.button.danger-button {
+  color: var(--color-danger);
+  border-color: #efc9cc;
+  background: #fff;
+}
+.button.danger-button:hover:not(:disabled) {
+  color: #fff;
+  background: var(--color-danger);
+  border-color: var(--color-danger);
+}
+.trade-row-card.link-card {
+  cursor: pointer;
+}
+.trade-row-card.link-card:hover {
+  border-color: #9ab6f4;
+  box-shadow: 0 4px 14px #11285512;
+}
+.trade-row-title a.text-link {
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.trade-note {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #33445e;
+  overflow-wrap: anywhere;
+}
+.trade-subheading {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 650;
+  color: #33445e;
+}
+.trade-history .trade-photo-grid {
+  flex-basis: 100%;
+}
+.ticket-edit-row {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid #e7ecf4;
+  border-radius: var(--radius-control);
+  background: #fff;
+  min-width: 0;
+}
+.ticket-edit-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13px;
+  color: #33445e;
+}
+.ticket-edit-head strong {
+  font-weight: 650;
+}
+.trade-field input[type='file'] {
+  padding: 7px 10px;
+  min-height: 42px;
+  font-size: 13px;
+  background: #f9fbfe;
+}

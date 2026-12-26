@@ -8,6 +8,7 @@ import { CatalogError, setupSeller, writeCatalog } from './catalog.js';
 import { findIdentity, readBootstrap, readSetup } from './bootstrap.js';
 import { openClassroomDatabase } from './database.js';
 import { createGeocoder } from './geocode.js';
+import { handleTradingRequest } from './trading/router.js';
 
 const index = { file: 'index.html', type: 'text/html; charset=utf-8' };
 const buyerIndex = { file: 'buyer/index.html', type: 'text/html; charset=utf-8' };
@@ -27,6 +28,7 @@ const staticFiles = new Map([
   ['/assets/brand.svg', { file: 'brand.svg', type: 'image/svg+xml' }],
   ['/assets/terminal.png', { file: 'assets/terminal.png', type: 'image/png' }],
   ['/location-map.css', { file: 'location-map.css', type: 'text/css; charset=utf-8' }],
+  ['/trading.css', { file: 'trading.css', type: 'text/css; charset=utf-8' }],
   [
     '/vendor/leaflet.css',
     {
@@ -55,6 +57,16 @@ const staticFiles = new Map([
     'features/sources.js',
     'features/routes.js',
     'features/ops-accounts.js',
+    'trading-common.js',
+    'features/trading-ui.js',
+    'features/seller-quotes.js',
+    'features/seller-orders.js',
+    'features/ops-deposits.js',
+    'features/ops-ledger.js',
+    'features/ops-orders.js',
+    'buyer/quotes.js',
+    'buyer/orders.js',
+    'buyer/trading-ui.js',
   ].map((file) => ['/' + file, { file, type: 'text/javascript; charset=utf-8' }]),
 ]);
 
@@ -106,6 +118,7 @@ async function handleRequest(db, request, response, settings) {
       return sendError(response, error.status, error.code, error.message);
     }
   }
+  if (await handleTradingRequest(db, settings, request, response)) return;
   const asset = staticFiles.get(path);
   if (!asset && !['/api/bootstrap', '/api/health', '/api/geocode'].includes(path)) {
     sendError(response, 404, 'NOT_FOUND', '没有找到这个地址。');
@@ -159,13 +172,47 @@ async function handleRequest(db, request, response, settings) {
   }
 }
 
-export function createClassroomServer({ dbPath, setupKey, readOnly = false, geocode } = {}) {
+function resolveAcceptTimeoutMinutes(value) {
+  const raw = value ?? (process.env.CLASSROOM_ACCEPT_TIMEOUT_MINUTES || undefined) ?? 1440;
+  const minutes = typeof raw === 'string' ? Number(raw.trim()) : raw;
+  if (!Number.isInteger(minutes) || minutes <= 0) {
+    throw new Error('CLASSROOM_ACCEPT_TIMEOUT_MINUTES 必须为正整数（单位分钟）。');
+  }
+  return minutes;
+}
+
+function resolveUploadDir(value) {
+  const raw =
+    value ??
+    (process.env.CLASSROOM_UPLOAD_DIR || undefined) ??
+    fileURLToPath(new URL('../data/uploads', import.meta.url));
+  return resolve(raw);
+}
+
+export function createClassroomServer({
+  dbPath,
+  setupKey,
+  readOnly = false,
+  geocode,
+  acceptTimeoutMinutes,
+  uploadDir,
+  now,
+} = {}) {
+  if (now !== undefined && typeof now !== 'function') {
+    throw new TypeError('now 必须是返回当前时间的函数。');
+  }
+  const tradingSettings = {
+    acceptTimeoutMinutes: resolveAcceptTimeoutMinutes(acceptTimeoutMinutes),
+    uploadDir: resolveUploadDir(uploadDir),
+    now: now ?? (() => new Date()),
+  };
   const db = openClassroomDatabase(dbPath);
   const settings = {
     readOnly,
     geocode: createGeocoder(geocode),
     // A classroom identity can never double as the private setup credential.
     setupKey: !readOnly && setupKey && !findIdentity(db, 'Bearer ' + setupKey) ? setupKey : null,
+    ...tradingSettings,
   };
   const server = createServer((request, response) => {
     handleRequest(db, request, response, settings).catch((error) => {

@@ -13,7 +13,21 @@ const sellerView = (db) => readBootstrap(db, 'Bearer classroom-seller');
 
 function openV1(t) {
   const directory = mkdtempSync(join(tmpdir(), 'lngmart-v1-'));
-  t.after(() => rmSync(directory, { force: true, recursive: true }));
+  t.after(() => {
+    try {
+      rmSync(directory, { force: true, recursive: true });
+    } catch (error) {
+      // On Windows the database close hook registered by the test runs after this cleanup.
+      if (error.code !== 'EPERM' && error.code !== 'EBUSY') throw error;
+      setTimeout(() => {
+        try {
+          rmSync(directory, { force: true, recursive: true });
+        } catch {
+          // The temporary directory is unique per test; a leftover copy does not affect other tests.
+        }
+      }, 50).unref();
+    }
+  });
   const path = join(directory, 'classroom.sqlite');
   const db = new DatabaseSync(path);
   db.exec(readFileSync(new URL('../server/schema.sql', import.meta.url), 'utf8'));

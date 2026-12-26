@@ -18,7 +18,9 @@ pnpm dev
 
 保持终端运行，打开 [卖家后台](http://127.0.0.1:3000/?page=sources)、[买家 H5](http://127.0.0.1:3000/buyer/) 或 [运营后台](http://127.0.0.1:3000/?page=ops-accounts)。三个角色共用一个本地服务和同一份数据，可从顶部切换。
 
-首次启动会创建演示企业、合同、地点、线路和零余额账户。交易菜单显示「待实现」，留给你设计和开发。请只填写虚构资料。
+首次启动会创建演示企业、合同、地点、线路和零余额账户。卖家后台、运营后台与买家 H5 已接入完整交易流程：报价、到账与冲正、选价下单、车次履约、交割确认、结算查账与运营兜底。请只填写虚构资料。
+
+演练接单超时关闭时可用 `CLASSROOM_ACCEPT_TIMEOUT_MINUTES=1 pnpm start` 启动；图片保存在 `data/uploads`，可用 `CLASSROOM_UPLOAD_DIR` 指定；`CLASSROOM_READ_ONLY=1 pnpm start` 可启动只读实例。
 
 重启会保留 `data/classroom.sqlite` 中的练习记录。另做一轮练习时，用 `CLASSROOM_DB_PATH` 指向新库。通过 `PORT` 换端口时，以启动终端显示的地址为准，数据库不会随之切换。
 

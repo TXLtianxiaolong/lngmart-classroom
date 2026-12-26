@@ -1,5 +1,8 @@
 import { readFileSync } from 'node:fs';
 
+// 联测 2.2：买家视图三值复用资金模块 accountQuery，保证三端同一口径。
+import { accountQuery as accountValues } from './trading/funds.js';
+
 export const plannedTons = 20;
 // 单车额定载量来自预置场景（U5），下单时快照到订单。
 const { scenario: scenarioSeed } = JSON.parse(
@@ -109,7 +112,23 @@ function readBuyer(db, buyerId) {
       )
       .all(buyerId)
       .map(deliveryAddressView),
-    account: db.prepare(`${accountQuery} WHERE a.buyer_id = ?`).get(buyerId) ?? null,
+    account: (() => {
+      const row = db.prepare(`${accountQuery} WHERE a.buyer_id = ?`).get(buyerId);
+      // 身份/状态字段沿用本查询，三值以资金模块 accountQuery 为准（可用为派生值）。
+      return row ? { ...row, ...accountValues(db, row.id) } : null;
+    })(),
+    // 在途冻结明细：未 COMPLETED/REJECTED/CANCELLED 订单的逐单冻结，合计 = reservedFen。
+    frozenOrders: db
+      .prepare(
+        `
+      SELECT id, order_no AS orderNo, status, frozen_fen AS frozenFen
+        FROM orders
+       WHERE buyer_id = ? AND status NOT IN ('COMPLETED', 'REJECTED', 'CANCELLED')
+       ORDER BY created_at, id
+    `,
+      )
+      .all(buyerId)
+      .map((row) => ({ ...row })),
   };
 }
 
@@ -226,7 +245,10 @@ function readOps(db) {
     `,
       )
       .all(beijingDay()),
-    accounts: db.prepare(`${accountQuery} ORDER BY a.id`).all(),
+    accounts: db
+      .prepare(`${accountQuery} ORDER BY a.id`)
+      .all()
+      .map((row) => ({ ...row })),
   };
 }
 

@@ -723,3 +723,98 @@ test('HTTP：发布后重启双方读回仍在；READ_ONLY 403、无 token 401�
     assert.equal(read.status, 200);
   });
 });
+
+test('2.3 全链路联测：买断灰显 → 拒单回补可再下单 → 撤单回补恢复可选（真实 HTTP，无 SQL fixture）', async () => {
+  await withServer({ dbPath: ':memory:' }, async (origin) => {
+    // 运营登记到账：16,000,000 分，覆盖两次 20,000 kg × 400,000 分/吨 = 8,000,000 分货款。
+    const deposit = await api(origin, 'POST', '/api/deposits', {
+      token: 'classroom-ops',
+      body: { buyerId: 'buyer-01', paymentRef: 'PAY-Q23-001', amountFen: 16000000 },
+    });
+    assert.equal(deposit.status, 201);
+
+    // 卖家发布：启海 → 太仓，380,000 + 20,000 = 400,000 分/吨，可供 20,000 kg。
+    const created = await api(origin, 'POST', '/api/quotes', {
+      token: 'classroom-seller',
+      body: { ...validQuote, requestId: 'req-q23-quote' },
+    });
+    assert.equal(created.status, 201);
+    const quoteId = created.body.id;
+    const quoteItem = async () => {
+      const list = await api(origin, 'GET', '/api/quotes?deliveryAddressId=address-01', {
+        token: 'classroom-buyer',
+      });
+      assert.equal(list.status, 200);
+      return list.body.quotes.find((q) => q.id === quoteId);
+    };
+    assert.equal((await quoteItem()).selectable, true);
+
+    // 买家恰好买断 20,000 kg → remaining=0，报价灰显 SUPPLY_NOT_ENOUGH。
+    const orderBody = {
+      quoteId,
+      deliveryAddressId: 'address-01',
+      quantityKg: 20000,
+      requiredArrivalAt: '2099-12-30T00:00:00Z',
+      pickupMode: 'DELIVERY',
+    };
+    const firstOrder = await api(origin, 'POST', '/api/orders', {
+      token: 'classroom-buyer',
+      body: { ...orderBody, requestId: 'req-q23-order-1' },
+    });
+    assert.equal(firstOrder.status, 201);
+    assert.equal(firstOrder.body.order.status, 'PENDING_ACCEPT');
+    const soldOut = await quoteItem();
+    assert.equal(soldOut.remainingKg, 0);
+    assert.equal(soldOut.selectable, false);
+    assert.equal(soldOut.unavailableReason, 'SUPPLY_NOT_ENOUGH');
+
+    // 售罄期间再下单（余额充足）→ 409 SUPPLY_NOT_ENOUGH，不产生新订单。
+    const blocked = await api(origin, 'POST', '/api/orders', {
+      token: 'classroom-buyer',
+      body: { ...orderBody, requestId: 'req-q23-order-blocked' },
+    });
+    assert.equal(blocked.status, 409);
+    assert.equal(blocked.body.error.code, 'SUPPLY_NOT_ENOUGH');
+
+    // 卖家拒单 → RELEASE 释放冻结 + 回补可供量，报价恢复可选。
+    const rejected = await api(
+      origin,
+      'POST',
+      '/api/orders/' + firstOrder.body.order.id + '/reject',
+      { token: 'classroom-seller' },
+    );
+    assert.equal(rejected.status, 200);
+    assert.equal(rejected.body.order.status, 'REJECTED');
+    const restored = await quoteItem();
+    assert.equal(restored.remainingKg, 20000);
+    assert.equal(restored.selectable, true);
+    assert.equal(restored.unavailableReason, null);
+
+    // 回补后买家可再次下单成功（新 requestId）。
+    const secondOrder = await api(origin, 'POST', '/api/orders', {
+      token: 'classroom-buyer',
+      body: { ...orderBody, requestId: 'req-q23-order-2' },
+    });
+    assert.equal(secondOrder.status, 201);
+    assert.equal(secondOrder.body.order.status, 'PENDING_ACCEPT');
+    assert.equal((await quoteItem()).remainingKg, 0);
+
+    // 买家撤单同样回补 → 报价再次恢复可选、可下单。
+    const cancelled = await api(
+      origin,
+      'POST',
+      '/api/orders/' + secondOrder.body.order.id + '/cancel',
+      { token: 'classroom-buyer' },
+    );
+    assert.equal(cancelled.status, 200);
+    assert.equal(cancelled.body.order.status, 'CANCELLED');
+    const backAgain = await quoteItem();
+    assert.equal(backAgain.remainingKg, 20000);
+    assert.equal(backAgain.selectable, true);
+    const thirdOrder = await api(origin, 'POST', '/api/orders', {
+      token: 'classroom-buyer',
+      body: { ...orderBody, requestId: 'req-q23-order-3' },
+    });
+    assert.equal(thirdOrder.status, 201);
+  });
+});

@@ -524,3 +524,95 @@ test('appendLedger：冻结/扣款/释放复用同一助手，快照与账户效
       JSON.stringify(bad),
     );
 });
+
+test('联测 2.2：下单冻结后买家 bootstrap 读回在途冻结明细，拒单/撤单后相应减少', async () => {
+  await withServer({ dbPath: ':memory:' }, async (origin) => {
+    // 运营登记 120,000 元到账。
+    const deposit = await api(origin, 'POST', '/api/deposits', {
+      body: depositBody({ amountFen: 12000000 }),
+    });
+    assert.equal(deposit.status, 201);
+    // 卖家发布报价：3,800 元/吨出厂、40 吨、双提货（到站价含运费 200 元/吨）。
+    const quote = await api(origin, 'POST', '/api/quotes', {
+      token: 'classroom-seller',
+      body: {
+        requestId: 'rq-01',
+        sourceSiteId: 'source-01',
+        exWorksFenPerTon: 380000,
+        supplyKg: 40000,
+        pickupModes: 'BOTH',
+        expiresAt: '2099-12-31T00:00:00Z',
+      },
+    });
+    assert.equal(quote.status, 201);
+    const requiredArrivalAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+    const orderBody = (requestId, quantityKg) => ({
+      requestId,
+      quoteId: quote.body.id,
+      deliveryAddressId: 'address-01',
+      quantityKg,
+      requiredArrivalAt,
+      pickupMode: 'DELIVERY',
+    });
+    // 买家下两单：20 吨冻结 8,000,000 分 + 10 吨冻结 4,000,000 分。
+    const first = await api(origin, 'POST', '/api/orders', {
+      token: 'classroom-buyer',
+      body: orderBody('ro-01', 20000),
+    });
+    assert.equal(first.status, 201);
+    assert.equal(first.body.order.frozenFen, 8000000);
+    const second = await api(origin, 'POST', '/api/orders', {
+      token: 'classroom-buyer',
+      body: orderBody('ro-02', 10000),
+    });
+    assert.equal(second.status, 201);
+    assert.equal(second.body.order.frozenFen, 4000000);
+
+    const readBuyer = async () =>
+      (await api(origin, 'GET', '/api/bootstrap', { token: 'classroom-buyer' })).body;
+    let buyer = await readBuyer();
+    assert.equal(buyer.account.totalFen, 12000000);
+    assert.equal(buyer.account.reservedFen, 12000000);
+    assert.equal(buyer.account.availableFen, 0);
+    assert.deepEqual(
+      buyer.frozenOrders.map((row) => [row.orderNo, row.status, row.frozenFen]),
+      [
+        [first.body.order.orderNo, 'PENDING_ACCEPT', 8000000],
+        [second.body.order.orderNo, 'PENDING_ACCEPT', 4000000],
+      ],
+    );
+    // 冻结合计 = reservedFen；刷新后读回一致；运营端三值同源。
+    const sum = (rows) => rows.reduce((total, row) => total + row.frozenFen, 0);
+    assert.equal(sum(buyer.frozenOrders), buyer.account.reservedFen);
+    assert.deepEqual((await readBuyer()).frozenOrders, buyer.frozenOrders);
+    const ops = (await api(origin, 'GET', '/api/bootstrap')).body;
+    const opsAccount = ops.accounts.find((row) => row.id === 'account-01');
+    for (const key of ['totalFen', 'reservedFen', 'availableFen'])
+      assert.equal(opsAccount[key], buyer.account[key]);
+
+    // 卖家拒单第一单 → 明细只剩第二单，冻结相应减少。
+    const rejected = await api(origin, 'POST', `/api/orders/${first.body.order.id}/reject`, {
+      token: 'classroom-seller',
+    });
+    assert.equal(rejected.status, 200);
+    buyer = await readBuyer();
+    assert.deepEqual(
+      buyer.frozenOrders.map((row) => row.orderNo),
+      [second.body.order.orderNo],
+    );
+    assert.equal(buyer.account.reservedFen, 4000000);
+    assert.equal(buyer.account.availableFen, 8000000);
+    assert.equal(sum(buyer.frozenOrders), buyer.account.reservedFen);
+
+    // 买家撤单第二单 → 明细清空、冻结归零、可用复原。
+    const cancelled = await api(origin, 'POST', `/api/orders/${second.body.order.id}/cancel`, {
+      token: 'classroom-buyer',
+    });
+    assert.equal(cancelled.status, 200);
+    buyer = await readBuyer();
+    assert.deepEqual(buyer.frozenOrders, []);
+    assert.equal(buyer.account.reservedFen, 0);
+    assert.equal(buyer.account.availableFen, 12000000);
+    assert.equal(buyer.account.totalFen, 12000000);
+  });
+});

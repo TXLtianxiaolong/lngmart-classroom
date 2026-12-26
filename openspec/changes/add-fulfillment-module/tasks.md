@@ -12,5 +12,5 @@
 
 ## 3. 结算量提交与派生标记
 
-- [ ] 3.1 实现 fulfillment 提交：按装口径结算量=装货净重 20,000 kg；口径不符 422 SETTLEMENT_BASIS_MISMATCH；配送缺卸货 409 UNLOAD_NOT_RECORDED；ADJUDICATED 例外取复核量（联测步骤，依赖 add-dispute-module，待其完成后勾选；读取与校验逻辑已实现，tests/order-fulfillment.test.js 以夹具模拟裁决数据完成单元预检）。
+- [x] 3.1 实现 fulfillment 提交：按装口径结算量=装货净重 20,000 kg；口径不符 422 SETTLEMENT_BASIS_MISMATCH；配送缺卸货 409 UNLOAD_NOT_RECORDED；ADJUDICATED 例外取复核量（已与 add-dispute-module 真实 HTTP 全链路联测：异议 WEIGHT→运营 ADJUST 19,950 kg→settlement_source=ADJUDICATED→撤回重提取复核量成功、旧量 422 SETTLEMENT_BASIS_MISMATCH，见 tests/order-fulfillment.test.js）。
 - [x] 3.2 验封异常/超差提交仍到 PENDING_BUYER_CONFIRM 且带标记不自动 DISPUTED；超时完成单 arrival_overdue 派生正确。运行 `pnpm check`（波次边界由主协调者统一执行；本模块已跑 node --test tests/order-fulfillment.test.js 与 openspec validate --strict）。

@@ -1,7 +1,7 @@
 // 任务 07 争议模块测试：一次异议、补证互见、终局裁决（默认口径量/区间/类别/版本引用）、
 // 裁决后限制与意见留痕、自提限制与课堂对照案例（add-dispute-module tasks 1.1–3.2）。
-// 「裁决后确认→最终结算」依赖 add-settlement-module，属联测步骤，本文件只验证
-// 异议→补证→裁决阶段的冻结不变与无额外资金流水。
+// 交割联测（add-settlement-module 已完成）：文末两条真实 HTTP 全链路用例覆盖
+// 裁决 ADJUST/KEEP 后买家确认→卖家最终确认的结算、账务与标记保留。
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -711,7 +711,7 @@ test('2.1 ADJUST 复核量：区间内成功、边界放行、复核量落库并
   assert.equal(upper.payload.order.settlementKg, 20000);
 });
 
-test('2.2 裁决后：再异议 409 DISPUTE_FINAL、二次不服仅记录意见不阻断（交割联测待结算模块）', async (t) => {
+test('2.2 裁决后：再异议 409 DISPUTE_FINAL、二次不服仅记录意见不阻断（交割见联测用例）', async (t) => {
   const db = openClassroomDatabase(':memory:');
   t.after(() => db.close());
   const order = await disputedOrder(db);
@@ -835,7 +835,7 @@ test('3.1 自提：重量异议 422；凭证异常异议一次；裁决仅 KEEP�
   );
 });
 
-test('3.2 课堂对照：合同切按卸后默认 19,900/79,600 元；阈值边界；争议全程冻结不变（交割联测待结算）', async (t) => {
+test('3.2 课堂对照：合同切按卸后默认 19,900/79,600 元；阈值边界；争议全程冻结不变（交割见联测用例）', async (t) => {
   const db = openClassroomDatabase(':memory:');
   t.after(() => db.close());
   // 阈值口径（U4 整数交叉相乘）：按装 20,000、允差 30bp → 阈值 60 kg；
@@ -889,7 +889,7 @@ test('3.2 课堂对照：合同切按卸后默认 19,900/79,600 元；阈值边�
   assert.deepEqual(ledgerOf(db, order.id), ledgerBefore);
   assert.equal(ledgerOf(db, order.id).length, 1);
   assert.equal(ledgerOf(db, order.id)[0].type, 'FREEZE');
-  // 买家确认→最终结算按复核量解冻扣款为联测步骤（依赖 add-settlement-module）。
+  // 买家确认→最终结算按复核量解冻扣款：见文末「3.2 联测」真实 HTTP 用例。
 });
 
 test('HTTP：异议→补证→裁决全链路，重启读回；READ_ONLY 403、无 token 401、未知订单 404', async () => {
@@ -1002,4 +1002,261 @@ test('HTTP：异议→补证→裁决全链路，重启读回；READ_ONLY 403、
     assert.equal(blocked.status, 403);
     assert.equal(blocked.body.error.code, 'READ_ONLY');
   });
+});
+
+// ---------- 联测（add-settlement-module 已完成）：真实 HTTP 全链路交割 ----------
+
+// HTTP 造数：入账→报价→下单→接单→报备→配送→装 20,000→卸 19,900→提交结算量。
+async function httpPendingOrder(origin, { settlementKg = 20000, tag } = {}) {
+  const deposited = await api(origin, 'POST', '/api/deposits', {
+    token: 'classroom-ops',
+    body: { buyerId: 'buyer-01', paymentRef: 'PAY-JOINT-' + tag, amountFen: 8000000 },
+  });
+  assert.equal(deposited.status, 201);
+  const quote = await api(origin, 'POST', '/api/quotes', {
+    token: 'classroom-seller',
+    body: {
+      requestId: 'req-joint-quote-' + tag,
+      sourceSiteId: 'source-01',
+      exWorksFenPerTon: 380000,
+      supplyKg: 40000,
+      pickupModes: 'BOTH',
+      expiresAt: '2099-12-31T00:00:00Z',
+    },
+  });
+  assert.equal(quote.status, 201);
+  const created = await api(origin, 'POST', '/api/orders', {
+    token: 'classroom-buyer',
+    body: orderBody(quote.body.id, { requestId: 'req-joint-order-' + tag }),
+  });
+  assert.equal(created.status, 201);
+  const orderId = created.body.order.id;
+  const base = '/api/orders/' + orderId;
+  for (const [path, token, body] of [
+    ['/accept', 'classroom-seller', undefined],
+    ['/vehicle', 'classroom-seller', vehicleBody],
+    ['/dispatch', 'classroom-seller', undefined],
+    ['/load', 'classroom-seller', loadBody()],
+    ['/unload', 'classroom-buyer', unloadBody()],
+    ['/fulfillment', 'classroom-seller', { settlementKg }],
+  ]) {
+    const step = await api(origin, 'POST', base + path, { token, body });
+    assert.ok([200, 201].includes(step.status), path + ' 应 200/201');
+  }
+  return { orderId, order: created.body.order };
+}
+
+// 阶段断言：冻结不变、订单流水仅一条 FREEZE（异议→补证→裁决→买家确认全程）。
+async function assertFrozenStage(origin, orderId) {
+  const view = await api(origin, 'GET', '/api/orders/' + orderId, { token: 'classroom-buyer' });
+  assert.equal(view.status, 200);
+  assert.equal(view.body.order.frozenFen, 8000000);
+  assert.equal(view.body.ledger.length, 1);
+  assert.equal(view.body.ledger[0].type, 'FREEZE');
+  return view.body;
+}
+
+test('2.2 联测：ADJUST 复核量 19,950 全链路交割——确认重算授权、U3 结算、标记保留、意见留痕不阻断', async () => {
+  const path = tempDbPath();
+  let orderId;
+  await withServer({ dbPath: path }, async (origin) => {
+    ({ orderId } = await httpPendingOrder(origin, { tag: 'adj' }));
+    const base = '/api/orders/' + orderId;
+    // 买家异议 → DISPUTED，冻结不变。
+    const disputed = await api(origin, 'POST', base + '/dispute', {
+      token: 'classroom-buyer',
+      body: disputeBody(),
+    });
+    assert.equal(disputed.status, 201);
+    assert.equal(disputed.body.order.status, 'DISPUTED');
+    await assertFrozenStage(origin, orderId);
+    // 运营 ADJUST 19,950（区间 [19900,20000]、类别+凭证+版本引用）→ 待买家确认。
+    const resolved = await api(origin, 'POST', base + '/resolve', {
+      token: 'classroom-ops',
+      body: {
+        resolution: 'ADJUST',
+        fulfillmentVersion: 3,
+        resolvedSettlementKg: 19950,
+        reasonCategory: 'TICKET_ERROR',
+        evidenceRef: 'upload/recheck-ticket.jpg',
+        resolutionNote: '装货磅单计量差错，复核 19,950 kg。',
+      },
+    });
+    assert.equal(resolved.status, 200);
+    assert.equal(resolved.body.order.status, 'PENDING_BUYER_CONFIRM');
+    assert.equal(resolved.body.order.settlementSource, 'ADJUDICATED');
+    assert.equal(resolved.body.order.settlementKg, 19950);
+    await assertFrozenStage(origin, orderId);
+    // 二次不服：意见留痕后流程继续（不阻断买家确认）。
+    const opinion = await api(origin, 'POST', base + '/dispute-evidence', {
+      token: 'classroom-buyer',
+      body: { kind: 'OPINION', note: '对复核量保留意见，申请留痕。' },
+    });
+    assert.equal(opinion.status, 200);
+    assert.equal(opinion.body.order.status, 'PENDING_BUYER_CONFIRM');
+    // 买家确认收货：预计扣款按复核量重算（U3(19,950×4,000 元/吨)=79,800 元）并重新授权。
+    const receipt = await api(origin, 'POST', base + '/confirm-receipt', {
+      token: 'classroom-buyer',
+    });
+    assert.equal(receipt.status, 200);
+    assert.equal(receipt.body.order.status, 'PENDING_SELLER_CONFIRM');
+    assert.equal(receipt.body.confirmation.settlementKg, 19950);
+    assert.equal(receipt.body.confirmation.settlementAmountFen, moneyFen(400000, 19950));
+    assert.equal(receipt.body.confirmation.expectedDeductFen, 7980000);
+    assert.equal(receipt.body.confirmation.topUpFen, 0);
+    assert.equal(receipt.body.order.topUpAuthorizedFen, 0);
+    assert.equal(receipt.body.confirmation.secondConfirmationRequired, true);
+    await assertFrozenStage(origin, orderId);
+    // 卖家最终确认：结算金额 = U3(复核量×到站价)、一单一次 DEDUCT。
+    const settled = await api(origin, 'POST', base + '/confirm-settlement', {
+      token: 'classroom-seller',
+    });
+    assert.equal(settled.status, 200);
+    assert.equal(settled.body.order.status, 'COMPLETED');
+    assert.equal(settled.body.settlement.settlementKg, 19950);
+    assert.equal(settled.body.settlement.settledFen, 7980000);
+    assert.equal(settled.body.settlement.waivedFen, 0);
+    assert.equal(settled.body.settlement.deduct.amountFen, 7980000);
+    assert.equal(settled.body.settlement.deduct.releasedFen, 8000000);
+    assert.equal(settled.body.settlement.deduct.settlementKg, 19950);
+    assert.equal(settled.body.settlement.deduct.balanceAfterFen, 20000);
+    // over_tolerance 原始标记完成后仍展示；意见留痕可回查。
+    assert.equal(settled.body.flags.over_tolerance, true);
+    const disputeView = await api(origin, 'GET', base + '/dispute', { token: 'classroom-seller' });
+    assert.equal(disputeView.body.dispute.status, 'RESOLVED');
+    assert.equal(disputeView.body.evidence.at(-1).note, '对复核量保留意见，申请留痕。');
+    // 重复最终确认幂等重放：只扣一次款。
+    const replay = await api(origin, 'POST', base + '/confirm-settlement', {
+      token: 'classroom-seller',
+    });
+    assert.equal(replay.status, 200);
+    assert.equal(replay.body.settlement.settledFen, 7980000);
+    const view = await api(origin, 'GET', base, { token: 'classroom-buyer' });
+    assert.deepEqual(
+      view.body.ledger.map((e) => e.type),
+      ['FREEZE', 'DEDUCT'],
+    );
+    assert.equal(view.body.flags.over_tolerance, true);
+  });
+  // 服务关闭后读库核对账务：total = 8,000,000 − 7,980,000 = 20,000 分，冻结清零。
+  const db = openClassroomDatabase(path);
+  try {
+    const account = db.prepare("SELECT * FROM accounts WHERE id = 'account-01'").get();
+    assert.equal(account.total_fen, 20000);
+    assert.equal(account.reserved_fen, 0);
+    const deducts = db
+      .prepare("SELECT * FROM ledger_entries WHERE order_id = ? AND type = 'DEDUCT'")
+      .all(orderId);
+    assert.equal(deducts.length, 1);
+  } finally {
+    db.close();
+  }
+});
+
+test('3.2 联测：课堂对照按卸全流程——默认 19,900 裁决交割，DEDUCT 7,960,000 分、余 400 元、冻结清零', async () => {
+  const path = tempDbPath();
+  // 先将 contract-01 切为按卸，再下新单（订单口径以下单快照为准，R3.6）。
+  const setup = openClassroomDatabase(path);
+  setup
+    .prepare("UPDATE contracts SET settlement_basis = 'UNLOADED_WEIGHT' WHERE id = 'contract-01'")
+    .run();
+  setup.close();
+  let orderId;
+  let created;
+  await withServer({ dbPath: path }, async (origin) => {
+    ({ orderId, order: created } = await httpPendingOrder(origin, {
+      settlementKg: 19900,
+      tag: 'unload',
+    }));
+    assert.equal(created.settlementBasis, 'UNLOADED_WEIGHT');
+    const base = '/api/orders/' + orderId;
+    // 装 20,000/收 19,900：按卸基准阈值 59.7 kg，差 100 kg 超差标记。
+    const pending = await assertFrozenStage(origin, orderId);
+    assert.equal(pending.flags.over_tolerance, true);
+    // 异议 → DISPUTED（冻结不变）。
+    const disputed = await api(origin, 'POST', base + '/dispute', {
+      token: 'classroom-buyer',
+      body: disputeBody(),
+    });
+    assert.equal(disputed.status, 201);
+    assert.equal(disputed.body.order.status, 'DISPUTED');
+    await assertFrozenStage(origin, orderId);
+    // 卖家补证（状态不变、双方互见）。
+    const evidence = await api(origin, 'POST', base + '/dispute-evidence', {
+      token: 'classroom-seller',
+      body: { kind: 'TICKET', ref: 'upload/load-ticket-0001.jpg', note: '装货磅单供复核。' },
+    });
+    assert.equal(evidence.status, 200);
+    assert.equal(evidence.body.order.status, 'DISPUTED');
+    await assertFrozenStage(origin, orderId);
+    // 运营默认 KEEP：复核量 = 合同口径量 19,900（不传 resolvedSettlementKg）。
+    const resolved = await api(origin, 'POST', base + '/resolve', {
+      token: 'classroom-ops',
+      body: {
+        resolution: 'KEEP',
+        fulfillmentVersion: 3,
+        resolutionNote: '按合同卸货口径维持 19,900 kg。',
+      },
+    });
+    assert.equal(resolved.status, 200);
+    assert.equal(resolved.body.order.status, 'PENDING_BUYER_CONFIRM');
+    assert.equal(resolved.body.order.settlementSource, 'ADJUDICATED');
+    assert.equal(resolved.body.order.settlementKg, 19900);
+    assert.equal(resolved.body.dispute.resolvedSettlementKg, 19900);
+    await assertFrozenStage(origin, orderId);
+    // 买家确认收货：预计扣款 U3(19,900×4,000 元/吨) = 79,600 元，冻结仍不变。
+    const receipt = await api(origin, 'POST', base + '/confirm-receipt', {
+      token: 'classroom-buyer',
+    });
+    assert.equal(receipt.status, 200);
+    assert.equal(receipt.body.order.status, 'PENDING_SELLER_CONFIRM');
+    assert.equal(receipt.body.confirmation.settlementAmountFen, 7960000);
+    assert.equal(receipt.body.confirmation.expectedDeductFen, 7960000);
+    assert.equal(receipt.body.confirmation.topUpFen, 0);
+    // 两种口径金额对照：按装 80,000 元 vs 按卸 79,600 元，差 400 元。
+    assert.equal(receipt.body.confirmation.loadedAmountFen, 8000000);
+    assert.equal(receipt.body.confirmation.unloadedAmountFen, 7960000);
+    await assertFrozenStage(origin, orderId);
+    // 卖家最终确认：释放 80,000 元冻结、扣 79,600 元、差额 400 元回可用。
+    const settled = await api(origin, 'POST', base + '/confirm-settlement', {
+      token: 'classroom-seller',
+    });
+    assert.equal(settled.status, 200);
+    assert.equal(settled.body.order.status, 'COMPLETED');
+    assert.equal(settled.body.settlement.settlementKg, 19900);
+    assert.equal(settled.body.settlement.settlementAmountFen, 7960000);
+    assert.equal(settled.body.settlement.settledFen, 7960000);
+    assert.equal(settled.body.settlement.waivedFen, 0);
+    assert.equal(settled.body.settlement.deduct.amountFen, 7960000);
+    assert.equal(settled.body.settlement.deduct.releasedFen, 8000000);
+    assert.equal(settled.body.settlement.deduct.balanceAfterFen, 40000);
+    // over_tolerance 原始标记完成后仍展示（裁决不消除）。
+    assert.equal(settled.body.flags.over_tolerance, true);
+    // 全程仅一 FREEZE + 最终一 DEDUCT，无额外资金流水。
+    const view = await api(origin, 'GET', base, { token: 'classroom-buyer' });
+    assert.deepEqual(
+      view.body.ledger.map((e) => e.type),
+      ['FREEZE', 'DEDUCT'],
+    );
+    assert.equal(view.body.flags.over_tolerance, true);
+  });
+  // 服务关闭后读库核对账务：total = 40,000 分（400 元）、reserved = 0。
+  const db = openClassroomDatabase(path);
+  try {
+    const account = db.prepare("SELECT * FROM accounts WHERE id = 'account-01'").get();
+    assert.equal(account.total_fen, 40000);
+    assert.equal(account.reserved_fen, 0);
+    const ledger = db
+      .prepare('SELECT * FROM ledger_entries WHERE order_id = ? ORDER BY rowid')
+      .all(orderId);
+    assert.deepEqual(
+      ledger.map((e) => e.type),
+      ['FREEZE', 'DEDUCT'],
+    );
+    assert.equal(ledger[1].amount_fen, 7960000);
+    assert.equal(ledger[1].released_fen, 8000000);
+    assert.equal(ledger[1].settlement_kg, 19900);
+  } finally {
+    db.close();
+  }
 });

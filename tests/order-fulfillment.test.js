@@ -1,6 +1,6 @@
 // 任务 04 履约模块测试：报备/修改与开始履约、装货上限、买家卸货与验封、
 // 版本化与撤回重提一次、结算量口径校验与派生标记（add-fulfillment-module tasks 1.1–3.2）。
-// ADJUDICATED 例外用夹具模拟裁决数据做单元预检，真实链路待 add-dispute-module 联测。
+// ADJUDICATED 例外含夹具单元预检与真实 HTTP 全链路联测（异议→裁决→撤回重提）。
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -801,13 +801,13 @@ test('3.2 异常提交不自动争议；超时完成单 arrival_overdue 派生�
   assert.equal(derivedFlags(db, orderRow(db, orderC.id)).arrival_overdue, true);
 });
 
-test('3.1 预检（待联测）：ADJUDICATED 例外取复核量，夹具模拟裁决数据', async (t) => {
+test('3.1 单元预检：ADJUDICATED 例外取复核量，夹具模拟裁决数据', async (t) => {
   const db = openClassroomDatabase(':memory:');
   t.after(() => db.close());
   const order = await loadedOrder(db);
   await ok(db, order.id, 'unload', { role: 'buyer', body: unloadBody() });
   await ok(db, order.id, 'fulfillment', { body: { settlementKg: 20000 } });
-  // 夹具模拟 add-dispute-module 裁决结果（真实异议→裁决链路待联测）：
+  // 夹具模拟 add-dispute-module 裁决结果（真实链路见下方 HTTP 联测用例）：
   // 运营 ADJUST 复核结算量 19,950 kg，订单回到待买家确认、口径切 ADJUDICATED。
   db.prepare(
     `INSERT INTO disputes
@@ -948,5 +948,154 @@ test('HTTP：报备→配送→装货→卸货→提交全链路，重启读回�
     });
     assert.equal(blocked.status, 403);
     assert.equal(blocked.body.error.code, 'READ_ONLY');
+  });
+});
+
+test('3.1 联测：异议→ADJUST 裁决→撤回重提取复核量（真实 HTTP 全链路，无夹具）', async () => {
+  const path = tempDbPath();
+  let orderId;
+  await withServer({ dbPath: path }, async (origin) => {
+    // 造数：到账→报价→下单→接单→报备→配送→装货 20,000 / 卸货 19,900→提交结算量。
+    const deposited = await api(origin, 'POST', '/api/deposits', {
+      token: 'classroom-ops',
+      body: { buyerId: 'buyer-01', paymentRef: 'PAY-ADJ-01', amountFen: 8000000 },
+    });
+    assert.equal(deposited.status, 201);
+    const quote = await api(origin, 'POST', '/api/quotes', {
+      token: 'classroom-seller',
+      body: {
+        requestId: 'req-adj-quote',
+        sourceSiteId: 'source-01',
+        exWorksFenPerTon: 380000,
+        supplyKg: 40000,
+        pickupModes: 'BOTH',
+        expiresAt: '2099-12-31T00:00:00Z',
+      },
+    });
+    assert.equal(quote.status, 201);
+    const created = await api(origin, 'POST', '/api/orders', {
+      token: 'classroom-buyer',
+      body: orderBody(quote.body.id, { requestId: 'req-adj-order' }),
+    });
+    assert.equal(created.status, 201);
+    orderId = created.body.order.id;
+    await api(origin, 'POST', '/api/orders/' + orderId + '/accept', { token: 'classroom-seller' });
+    await api(origin, 'POST', '/api/orders/' + orderId + '/vehicle', {
+      token: 'classroom-seller',
+      body: vehicleBody,
+    });
+    await api(origin, 'POST', '/api/orders/' + orderId + '/dispatch', {
+      token: 'classroom-seller',
+    });
+    const loaded = await api(origin, 'POST', '/api/orders/' + orderId + '/load', {
+      token: 'classroom-seller',
+      body: loadBody(),
+    });
+    assert.equal(loaded.body.fulfillment.loadedKg, 20000);
+    const unloaded = await api(origin, 'POST', '/api/orders/' + orderId + '/unload', {
+      token: 'classroom-buyer',
+      body: unloadBody(),
+    });
+    assert.equal(unloaded.body.fulfillment.unloadedKg, 19900);
+    // 差 100 kg > 允差 60 kg：超差派生标记，买家据此发起重量异议。
+    assert.equal(unloaded.body.flags.over_tolerance, true);
+    const submitted = await api(origin, 'POST', '/api/orders/' + orderId + '/fulfillment', {
+      token: 'classroom-seller',
+      body: { settlementKg: 20000 },
+    });
+    assert.equal(submitted.body.order.status, 'PENDING_BUYER_CONFIRM');
+    assert.equal(submitted.body.fulfillment.version, 3);
+
+    // 买家重量异议（理由 + 证据必填）→ DISPUTED。
+    const disputed = await api(origin, 'POST', '/api/orders/' + orderId + '/dispute', {
+      token: 'classroom-buyer',
+      body: {
+        category: 'WEIGHT',
+        reason: '途损偏差超过合同允差，申请复核磅单。',
+        evidenceKind: 'PHOTO',
+        evidenceRef: 'upload/dispute-weight-01.jpg',
+        evidenceNote: '到站磅单与装货磅单对比照片。',
+      },
+    });
+    assert.equal(disputed.status, 201);
+    assert.equal(disputed.body.order.status, 'DISPUTED');
+    assert.equal(disputed.body.dispute.status, 'OPEN');
+    assert.equal(disputed.body.dispute.category, 'WEIGHT');
+
+    // 复核量越界 [19,900, 20,000] → 422 RESOLUTION_OUT_OF_RANGE，争议保持待裁决。
+    const outOfRange = await api(origin, 'POST', '/api/orders/' + orderId + '/resolve', {
+      token: 'classroom-ops',
+      body: {
+        resolution: 'ADJUST',
+        resolvedSettlementKg: 19800,
+        reasonCategory: 'TICKET_ERROR',
+        evidenceRef: 'upload/resolve-review-01.jpg',
+        fulfillmentVersion: 3,
+      },
+    });
+    assert.equal(outOfRange.status, 422);
+    assert.equal(outOfRange.body.error.code, 'RESOLUTION_OUT_OF_RANGE');
+
+    // 运营终局裁决 ADJUST 19,950 kg（区间内、理由类别 + 凭证引用 + 履约版本 3）。
+    const resolved = await api(origin, 'POST', '/api/orders/' + orderId + '/resolve', {
+      token: 'classroom-ops',
+      body: {
+        resolution: 'ADJUST',
+        resolvedSettlementKg: 19950,
+        reasonCategory: 'TICKET_ERROR',
+        evidenceRef: 'upload/resolve-review-01.jpg',
+        fulfillmentVersion: 3,
+        resolutionNote: '复核确认磅单差错，按 19,950 kg 调整结算量。',
+      },
+    });
+    assert.equal(resolved.status, 200);
+    assert.equal(resolved.body.order.status, 'PENDING_BUYER_CONFIRM');
+    assert.equal(resolved.body.order.settlementSource, 'ADJUDICATED');
+    assert.equal(resolved.body.order.settlementKg, 19950);
+    assert.equal(resolved.body.dispute.status, 'RESOLVED');
+    assert.equal(resolved.body.dispute.resolvedSettlementKg, 19950);
+    // 超差为原始磅单差值派生只读，裁决不消除（R4.5）。
+    assert.equal(resolved.body.flags.over_tolerance, true);
+
+    // 卖家撤回重提仍按旧合同量 20,000 → 422 SETTLEMENT_BASIS_MISMATCH。
+    const stale = await api(origin, 'POST', '/api/orders/' + orderId + '/fulfillment?resubmit=1', {
+      token: 'classroom-seller',
+      body: { settlementKg: 20000 },
+    });
+    assert.equal(stale.status, 422);
+    assert.equal(stale.body.error.code, 'SETTLEMENT_BASIS_MISMATCH');
+    // 按复核量 19,950 重提 → 新版本 4，订单保持待买家确认。
+    const resubmitted = await api(
+      origin,
+      'POST',
+      '/api/orders/' + orderId + '/fulfillment?resubmit=1',
+      { token: 'classroom-seller', body: { settlementKg: 19950 } },
+    );
+    assert.equal(resubmitted.status, 200);
+    assert.equal(resubmitted.body.order.status, 'PENDING_BUYER_CONFIRM');
+    assert.equal(resubmitted.body.order.settlementKg, 19950);
+    assert.equal(resubmitted.body.order.settlementSource, 'ADJUDICATED');
+    assert.equal(resubmitted.body.fulfillment.version, 4);
+    assert.equal(resubmitted.body.fulfillment.submittedBy, 'user-seller');
+  });
+  // 重启读回：旧版本 3 留痕可回查、当前版本 4、口径与结算量持久化。
+  await withServer({ dbPath: path }, async (origin) => {
+    const view = await api(origin, 'GET', '/api/orders/' + orderId, { token: 'classroom-buyer' });
+    assert.equal(view.status, 200);
+    assert.equal(view.body.order.status, 'PENDING_BUYER_CONFIRM');
+    assert.equal(view.body.settlement.settlementSource, 'ADJUDICATED');
+    assert.equal(view.body.settlement.settlementKg, 19950);
+    assert.equal(view.body.fulfillmentVersion, 4);
+    assert.equal(view.body.fulfillments.length, 4);
+    assert.equal(view.body.fulfillments[2].unloadedKg, 19900);
+    assert.equal(view.body.fulfillments[2].loadedKg, 20000);
+    assert.equal(view.body.flags.over_tolerance, true);
+    const dispute = await api(origin, 'GET', '/api/orders/' + orderId + '/dispute', {
+      token: 'classroom-seller',
+    });
+    assert.equal(dispute.status, 200);
+    assert.equal(dispute.body.dispute.resolution, 'ADJUST');
+    assert.equal(dispute.body.dispute.fulfillmentVersion, 3);
+    assert.equal(dispute.body.dispute.reasonCategory, 'TICKET_ERROR');
   });
 });

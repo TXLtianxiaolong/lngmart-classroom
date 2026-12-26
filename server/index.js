@@ -8,6 +8,7 @@ import { CatalogError, setupSeller, writeCatalog } from './catalog.js';
 import { findIdentity, readBootstrap, readSetup } from './bootstrap.js';
 import { openClassroomDatabase } from './database.js';
 import { createGeocoder } from './geocode.js';
+import { handleTrade } from './trade-http.js';
 
 const index = { file: 'index.html', type: 'text/html; charset=utf-8' };
 const buyerIndex = { file: 'buyer/index.html', type: 'text/html; charset=utf-8' };
@@ -24,6 +25,7 @@ const staticFiles = new Map([
   ['/tokens.css', { file: 'tokens.css', type: 'text/css; charset=utf-8' }],
   ['/styles.css', { file: 'styles.css', type: 'text/css; charset=utf-8' }],
   ['/directory.css', { file: 'directory.css', type: 'text/css; charset=utf-8' }],
+  ['/trade.css', { file: 'trade.css', type: 'text/css; charset=utf-8' }],
   ['/assets/brand.svg', { file: 'brand.svg', type: 'image/svg+xml' }],
   ['/assets/terminal.png', { file: 'assets/terminal.png', type: 'image/png' }],
   ['/location-map.css', { file: 'location-map.css', type: 'text/css; charset=utf-8' }],
@@ -55,6 +57,12 @@ const staticFiles = new Map([
     'features/sources.js',
     'features/routes.js',
     'features/ops-accounts.js',
+    'features/trade-buyer.js',
+    'features/trade-client.js',
+    'features/trade-orders.js',
+    'features/trade-pages.js',
+    'features/trade-ui.js',
+    'features/trade-values.js',
   ].map((file) => ['/' + file, { file, type: 'text/javascript; charset=utf-8' }]),
 ]);
 
@@ -72,6 +80,7 @@ function sendError(response, status, code, message, headers) {
 }
 
 async function handleRequest(db, request, response, settings) {
+  if (await handleTrade(db, request, response, settings)) return;
   const path = request.url?.split('?', 1)[0];
   const catalog = /^\/api\/(delivery-addresses|source-sites|routes)(?:\/([a-zA-Z0-9_-]+))?$/.exec(
     path,

@@ -1,6 +1,8 @@
 import { showSourceDetail, showSources } from './features/sources.js';
 import { showRouteDetail, showRoutes } from './features/routes.js';
 import { showOpsAccounts } from './features/ops-accounts.js';
+import { showSellerQuotes, showDeposits, showLedger } from './features/trade-pages.js';
+import { showOrders } from './features/trade-orders.js';
 import {
   directoryLink,
   locationBadge,
@@ -73,17 +75,17 @@ const pages = {
   'seller-quotes': {
     role: 'seller',
     title: '发布报价',
-    pending: true,
+    render: showSellerQuotes,
   },
   'seller-orders': {
     role: 'seller',
     title: '订单履约',
-    pending: true,
+    render: showOrders,
   },
   'ops-deposits': {
     role: 'ops',
     title: '到账登记',
-    pending: true,
+    render: showDeposits,
   },
   'ops-accounts': {
     role: 'ops',
@@ -94,7 +96,7 @@ const pages = {
   'ops-ledger': {
     role: 'ops',
     title: '资金流水',
-    pending: true,
+    render: showLedger,
   },
 };
 
@@ -129,7 +131,7 @@ function pageLink(key, label, active) {
 function showNavigation() {
   document.getElementById('environment').prepend(icon('book', 18));
   refresh.prepend(icon('refresh', 17));
-  refresh.hidden = !['ops-accounts', 'sources', 'routes'].includes(pageKey);
+  refresh.hidden = false;
   document.getElementById('workspace-label').textContent = workspace.label;
   const menu = document.getElementById('workspace-menu');
   const breadcrumbs = document.getElementById('breadcrumbs');

@@ -449,7 +449,7 @@ test('只读实例和缺失或与公开身份重复的配置凭证均不能开�
   }
 });
 
-test('禁止删除资料、修改合同和写入交易，访问配置不能冒用公开角色', async (t) => {
+test('禁止删除资料、修改合同和非法交易，访问配置不能冒用公开角色', async (t) => {
   const { request, read } = await classroom(t);
   const before = await read('setup');
   await request('setup', 'setup', 'POST', route, 405);
@@ -464,7 +464,7 @@ test('禁止删除资料、修改合同和写入交易，访问配置不能冒�
     await request(role, target.split('/')[0], 'PUT', {}, 405);
   }
   await request('buyer', 'contracts/contract-01', 'PUT', {}, 404);
-  await request('seller', 'quotes', 'POST', {}, 404);
-  await request('buyer', 'orders', 'POST', {}, 404);
+  await request('seller', 'quotes', 'POST', {}, 400);
+  await request('buyer', 'orders', 'POST', {}, 400);
   assert.deepEqual(await read('setup'), before);
 });

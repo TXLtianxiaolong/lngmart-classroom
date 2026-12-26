@@ -6,7 +6,7 @@
 
 ## 按任务查找开发入口
 
-按[项目首页](../README.md)启动服务。交易页面起初只显示「待实现」。编号对应[学生任务卡](../docs/student-tasks/README.md)，下列链接使用默认端口 3000。
+按[项目首页](../README.md)启动服务。六项交易入口已接入真实查询和写入，新库交易列表为空。编号对应[学生任务卡](../docs/student-tasks/README.md)，下列链接使用默认端口 3000。
 
 | 任务        | 业务入口                                                                                                                                                          | 页面标识                                |
 | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- |
@@ -18,10 +18,10 @@
 | 06 结算查账 | 运营[资金流水](http://127.0.0.1:3000/?page=ops-ledger)、[企业账户](http://127.0.0.1:3000/?page=ops-accounts)，买家[资料](http://127.0.0.1:3000/buyer/)            | `ops-ledger`、`ops-accounts`、`profile` |
 
 1. 阅读[当前规格](../openspec/specs/)，按本次任务审查 proposal、specs、design 和 tasks，执行 `pnpm exec openspec validate <变更名> --strict`。[OpenSpec 命令说明](https://github.com/Fission-AI/OpenSpec/blob/main/docs/commands.md)
-2. **卖家与运营**　在[后台页面注册表](../web/app.js)的 `pages` 中找到对应菜单，用自己的 `render` 替换该项的 `pending: true`。第二个参数 `requestOptions` 提供角色请求头和中止信号。
+2. **卖家与运营**　在[后台页面注册表](../web/app.js)的 `pages` 中找到对应菜单。交易表单位于 `web/features/trade-pages.js`，双方订单位于 `web/features/trade-orders.js`。第二个参数 `requestOptions` 提供角色请求头和中止信号。
 3. **买家**　查看 [H5 入口](../web/buyer/index.html)、[页面脚本](../web/buyer/app.js)和[样式](../web/buyer/styles.css)。除了调整 `tabs`，还要在 `load` 中按标签分配读取、渲染与重试操作。保留[资料页](../web/buyer/profile.js)和收货地详情。
 4. **服务端**　复用[启动查询](../server/bootstrap.js)中的记录 ID，注意目录和可选项的差异。站点、线路和接口说明见[基础资料](catalog.md)。新增脚本、样式和 API 需要在[服务入口](../server/index.js)注册。通过[数据库初始化](../server/database.js)分别验证新库和旧库升级。
-5. **测试**　检查[菜单与接口测试](../tests/server.test.js)和[基础资料测试](../tests/catalog.test.js)，仅替换本次动作的留白断言。保留[买家资料测试](../tests/buyer.test.js)，按本次开发目标补充成功、失败、权限及刷新读回场景。
+5. **测试**　检查[菜单与接口测试](../tests/server.test.js)和[基础资料测试](../tests/catalog.test.js)，保留[买家资料测试](../tests/buyer.test.js)。交易业务、精度、迁移和页面模块分别在 `tests/trade*.test.js`。真实浏览器复跑方法见[验证记录](trade-verification.md)。
 
 ## 代码和数据
 

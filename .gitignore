@@ -3,6 +3,8 @@ data/
 coverage/
 output/
 .playwright-cli/
+.playwright-mcp/
+openspec/changes/**/verification/*.png
 .env
 .env.*
 .DS_Store

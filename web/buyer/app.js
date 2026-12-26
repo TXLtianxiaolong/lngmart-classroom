@@ -1,6 +1,7 @@
 import { element, button, showBalance } from '../ui.js';
 import { icon } from '../icons.js';
 import { editorButton } from '../features/catalog-editor.js';
+import { mountAiDock } from '../features/ai-dock.js';
 import {
   coordinateFields,
   copyCoordinates,
@@ -10,10 +11,12 @@ import {
   regionLabel,
 } from '../features/location-display.js';
 import { findAddress, readBuyerProfile } from './profile.js';
+import { renderBuyerOrders } from './orders.js';
+import { renderBuyerQuotes } from './quotes.js';
 
 const tabs = {
-  quotes: { title: '采购报价', icon: 'tag', pending: true },
-  orders: { title: '我的订单', icon: 'order', pending: true },
+  quotes: { title: '采购报价', icon: 'tag' },
+  orders: { title: '我的订单', icon: 'order' },
   profile: { title: '买家资料', icon: 'person' },
 };
 const params = new URLSearchParams(location.search);
@@ -125,21 +128,38 @@ function renderAddress(view, signal) {
 }
 
 let current;
+let quotesController = null;
 async function load() {
   current?.abort();
+  quotesController = null;
   const request = new AbortController();
   current = request;
   refresh.disabled = true;
   const status = element('div', undefined, 'status-panel');
   status.setAttribute('role', 'status');
   status.dataset.kind = 'loading';
-  status.textContent = '正在读取买家资料…';
+  status.textContent =
+    active === 'orders'
+      ? '正在读取我的订单…'
+      : active === 'quotes'
+        ? '正在读取采购报价…'
+        : '正在读取买家资料…';
   content.replaceChildren(status);
   try {
-    const view = await readBuyerProfile({ signal: request.signal });
-    if (request.signal.aborted) return;
-    if (detail) renderAddress(view, request.signal);
-    else renderProfile(view);
+    if (active === 'orders') {
+      await renderBuyerOrders(content, { signal: request.signal });
+    } else {
+      const view = await readBuyerProfile({ signal: request.signal });
+      if (request.signal.aborted) return;
+      if (detail) renderAddress(view, request.signal);
+      else if (active === 'quotes') {
+        const currentParams = new URLSearchParams(location.search);
+        quotesController = renderBuyerQuotes(content, view, {
+          initialAddressId: currentParams.get('deliveryAddressId'),
+          signal: request.signal,
+        });
+      } else renderProfile(view);
+    }
   } catch (error) {
     if (request.signal.aborted) return;
     status.dataset.kind = 'error';
@@ -172,3 +192,29 @@ if (tab.pending) {
   });
   load();
 }
+
+mountAiDock({
+  role: 'buyer',
+  token: 'classroom-buyer',
+  writable: false,
+  currentPage: detail ? 'address-detail' : active,
+  getContext: () => ({
+    currentPage: detail ? 'address-detail' : active,
+    deliveryAddressId:
+      quotesController?.getSelectedAddressId() ||
+      new URLSearchParams(location.search).get('deliveryAddressId') ||
+      '',
+  }),
+  onSelectStation: (deliveryAddressId) => {
+    if (active === 'quotes' && quotesController?.selectStation(deliveryAddressId)) {
+      const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      content.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' });
+    } else {
+      const next = new URLSearchParams({ page: 'quotes', deliveryAddressId });
+      location.href = '/buyer/?' + next;
+    }
+  },
+  onNavigate: (href) => {
+    location.href = href;
+  },
+});

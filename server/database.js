@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { addLocationDirectories } from './migrations/002-location-directories.js';
 
 const defaultDbPath = fileURLToPath(new URL('../data/classroom.sqlite', import.meta.url));
-export const classroomSchemaVersion = 3;
+export const classroomSchemaVersion = 8;
 
 function insertFoundationSeed(db, { buyer, seller, ops, identities, contract, account }) {
   db.prepare('INSERT INTO buyers (id, name, status) VALUES (?, ?, ?)').run(
@@ -70,6 +70,46 @@ function initializeDatabase(db) {
            WHERE id = ? AND buyer_id = ? AND seller_id = ? AND settlement_basis IS NULL
         `,
         ).run(settlementBasis, id, buyerId, sellerId);
+      }
+      if (version < 4) {
+        db.exec(readFileSync(new URL('./migrations/004-quotes.sql', import.meta.url), 'utf8'));
+      }
+      if (version === 4) {
+        const columns = new Set(
+          db
+            .prepare('PRAGMA table_info(quotes)')
+            .all()
+            .map((col) => col.name),
+        );
+        if (!columns.has('status')) {
+          db.exec(`
+            ALTER TABLE quotes ADD COLUMN status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE', 'SUPERSEDED', 'REVOKED'));
+            ALTER TABLE quotes ADD COLUMN voided_at TEXT;
+            ALTER TABLE quotes ADD COLUMN idempotency_key TEXT;
+            CREATE INDEX IF NOT EXISTS idx_quotes_source_valid_status ON quotes (source_site_id, status, valid_until);
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_quotes_seller_idempotency
+              ON quotes (seller_id, idempotency_key)
+              WHERE idempotency_key IS NOT NULL;
+          `);
+        }
+      }
+      if (version < 5) {
+        db.exec(
+          readFileSync(new URL('./migrations/005-deposits-ledger.sql', import.meta.url), 'utf8'),
+        );
+      }
+      if (version < 6) {
+        db.exec(readFileSync(new URL('./migrations/006-orders.sql', import.meta.url), 'utf8'));
+      }
+      if (version < 7) {
+        db.exec(
+          readFileSync(new URL('./migrations/007-order-fulfillment.sql', import.meta.url), 'utf8'),
+        );
+      }
+      if (version < 8) {
+        db.exec(
+          readFileSync(new URL('./migrations/008-order-settlement.sql', import.meta.url), 'utf8'),
+        );
       }
       db.exec(`PRAGMA user_version = ${classroomSchemaVersion}`);
     }

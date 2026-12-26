@@ -13,9 +13,17 @@ const sellerView = (db) => readBootstrap(db, 'Bearer classroom-seller');
 
 function openV1(t) {
   const directory = mkdtempSync(join(tmpdir(), 'lngmart-v1-'));
-  t.after(() => rmSync(directory, { force: true, recursive: true }));
   const path = join(directory, 'classroom.sqlite');
   const db = new DatabaseSync(path);
+  let current = db;
+  t.after(() => {
+    if (current.isOpen) current.close();
+    rmSync(directory, { force: true, recursive: true });
+  });
+  function reopen(open = openClassroomDatabase) {
+    current = open(path);
+    return current;
+  }
   db.exec(readFileSync(new URL('../server/schema.sql', import.meta.url), 'utf8'));
   db.exec(`
     INSERT INTO buyers VALUES ('buyer-01', '课堂买家 A', 'APPROVED');
@@ -29,7 +37,7 @@ function openV1(t) {
     INSERT INTO routes VALUES ('route-01', 'source-01', 'address-01', 20000);
     PRAGMA user_version = 1;
   `);
-  return { db, path };
+  return { db, path, reopen };
 }
 
 function getCanonicalRoute(db) {
@@ -49,14 +57,14 @@ function openV2(t) {
 }
 
 test('v2 升级只为预置合同补充按装结算，重启保留已明确的其他约定', (t) => {
-  const { db: old, path } = openV2(t);
+  const { db: old, reopen } = openV2(t);
   old.exec(`
     UPDATE contracts SET expires_at='2099-01-23', status='SUSPENDED';
     INSERT INTO buyers VALUES ('buyer-b','其他买家','APPROVED');
     INSERT INTO contracts VALUES ('contract-b','buyer-b','seller-01','ACTIVE','2099-12-31');
   `);
   old.close();
-  const db = openClassroomDatabase(path);
+  const db = reopen();
   const { contract, account } = buyerView(db);
   assert.deepEqual(
     { ...contract },
@@ -80,20 +88,18 @@ test('v2 升级只为预置合同补充按装结算，重启保留已明确的�
   );
   db.exec("UPDATE contracts SET settlement_basis='UNLOADED_WEIGHT' WHERE id='contract-01'");
   db.close();
-  const reopened = openClassroomDatabase(path);
-  t.after(() => reopened.close());
+  const reopened = reopen();
   assert.equal(buyerView(reopened).contract.settlementBasis, 'UNLOADED_WEIGHT');
 });
 
 test('合同迁移中断时新增列、版本和原数据一起回滚', (t) => {
-  const { db: old, path } = openV2(t);
+  const { db: old, path, reopen } = openV2(t);
   old.exec(
     "CREATE TRIGGER block_change BEFORE UPDATE ON contracts BEGIN SELECT RAISE(ABORT,'blocked'); END;",
   );
   old.close();
   assert.throws(() => openClassroomDatabase(path), /blocked/);
-  const db = new DatabaseSync(path);
-  t.after(() => db.close());
+  const db = reopen((file) => new DatabaseSync(file));
   assert.equal(db.prepare('PRAGMA user_version').get().user_version, 2);
   assert.ok(
     !db
@@ -171,10 +177,10 @@ test('新课堂库提供真实目录和资格数组，主线路金额与两端�
 });
 
 test('升级旧课堂库时保留账户和 01 标识，重启不会重复写入', (t) => {
-  const { db: old, path } = openV1(t);
+  const { db: old, reopen } = openV1(t);
   old.close();
 
-  const upgraded = openClassroomDatabase(path);
+  const upgraded = reopen();
   assert.equal(upgraded.prepare('PRAGMA user_version').get().user_version, classroomSchemaVersion);
   assert.equal(buyerView(upgraded).contract.settlementBasis, 'LOADED_WEIGHT');
   assert.equal(buyerView(upgraded).account.reservedFen, 8000000);
@@ -183,14 +189,13 @@ test('升级旧课堂库时保留账户和 01 标识，重启不会重复写入'
   const beforeRestart = sellerView(upgraded);
   upgraded.close();
 
-  const restarted = openClassroomDatabase(path);
-  t.after(() => restarted.close());
+  const restarted = reopen();
   assert.deepEqual(sellerView(restarted), beforeRestart);
   assert.equal(getCanonicalRoute(restarted).freightFenPerTon, 20000);
 });
 
 test('改过的旧行保留原值和空定位，示例路线不会链接到自有记录', (t) => {
-  const { db: old, path } = openV1(t);
+  const { db: old, reopen } = openV1(t);
   old.exec(`
     UPDATE source_sites SET address = '学员填写的装车地址' WHERE id = 'source-01';
     UPDATE delivery_addresses SET address = '学员填写的卸车地址' WHERE id = 'address-01';
@@ -203,8 +208,7 @@ test('改过的旧行保留原值和空定位，示例路线不会链接到自�
   `);
   old.close();
 
-  const db = openClassroomDatabase(path);
-  t.after(() => db.close());
+  const db = reopen();
   const route = getCanonicalRoute(db);
   assert.equal(route.sourceSite.address, '学员填写的装车地址');
   assert.equal(route.sourceSite.location, null);
@@ -289,13 +293,12 @@ test('目录只读取有权查看的地点，停用源点不会出现在可选�
 });
 
 test('数据库扩展冲突时会回滚全部迁移步骤和版本记录', (t) => {
-  const { db: old, path } = openV1(t);
+  const { db: old, path, reopen } = openV1(t);
   old.exec("ALTER TABLE routes ADD COLUMN code TEXT DEFAULT 'student-code'");
   old.close();
 
   assert.throws(() => openClassroomDatabase(path), /duplicate column name: code/);
-  const db = new DatabaseSync(path);
-  t.after(() => db.close());
+  const db = reopen((file) => new DatabaseSync(file));
   assert.equal(db.prepare('PRAGMA user_version').get().user_version, 1);
   assert.equal(
     db

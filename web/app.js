@@ -1,6 +1,11 @@
 import { showSourceDetail, showSources } from './features/sources.js';
 import { showRouteDetail, showRoutes } from './features/routes.js';
+import { showSellerQuotes } from './features/seller-quotes.js';
+import { showSellerOrders } from './features/seller-orders.js';
 import { showOpsAccounts } from './features/ops-accounts.js';
+import { showOpsDeposits } from './features/ops-deposits.js';
+import { showOpsLedger } from './features/ops-ledger.js';
+import { mountAiDock } from './features/ai-dock.js';
 import {
   directoryLink,
   locationBadge,
@@ -73,17 +78,20 @@ const pages = {
   'seller-quotes': {
     role: 'seller',
     title: '发布报价',
-    pending: true,
+    summary: '选择已启用货源地，发布出厂价与有效期，查看本方报价状态。',
+    render: showSellerQuotes,
   },
   'seller-orders': {
     role: 'seller',
     title: '订单履约',
-    pending: true,
+    summary: '查看买家提交的配送订单、锁价明细与要求到站时间。',
+    render: showSellerOrders,
   },
   'ops-deposits': {
     role: 'ops',
     title: '到账登记',
-    pending: true,
+    summary: '核对买家收款记录，按付款单号登记实际到账金额。',
+    render: showOpsDeposits,
   },
   'ops-accounts': {
     role: 'ops',
@@ -94,7 +102,8 @@ const pages = {
   'ops-ledger': {
     role: 'ops',
     title: '资金流水',
-    pending: true,
+    summary: '按付款单号或订单号核对每笔变动后的余额。当前余额请查看企业账户。',
+    render: showOpsLedger,
   },
 };
 
@@ -116,6 +125,7 @@ const identity = document.getElementById('current-identity');
 const refresh = document.getElementById('refresh');
 
 let requestController;
+let aiDock;
 
 function pageLink(key, label, active) {
   const link = element('a', label);
@@ -129,7 +139,15 @@ function pageLink(key, label, active) {
 function showNavigation() {
   document.getElementById('environment').prepend(icon('book', 18));
   refresh.prepend(icon('refresh', 17));
-  refresh.hidden = !['ops-accounts', 'sources', 'routes'].includes(pageKey);
+  refresh.hidden = ![
+    'ops-accounts',
+    'ops-deposits',
+    'ops-ledger',
+    'sources',
+    'routes',
+    'seller-quotes',
+    'seller-orders',
+  ].includes(pageKey);
   document.getElementById('workspace-label').textContent = workspace.label;
   const menu = document.getElementById('workspace-menu');
   const breadcrumbs = document.getElementById('breadcrumbs');
@@ -261,6 +279,28 @@ async function loadPage() {
     content.append(...blocks);
     content.hidden = false;
     statusPanel.hidden = true;
+    if (page.role === 'seller') {
+      if (!aiDock) {
+        aiDock = mountAiDock({
+          role: 'seller',
+          token: workspace.token,
+          writable: data.catalogWritable === true,
+          currentPage: pageKey,
+          getContext: () => ({ currentPage: pageKey }),
+          onQuotesPublished: () => {
+            if (pageKey === 'seller-quotes') loadPage();
+          },
+          onOrdersChanged: () => {
+            if (pageKey === 'seller-orders') loadPage();
+          },
+          onNavigate: (href) => {
+            location.href = href;
+          },
+        });
+      } else {
+        aiDock.setContext({ writable: data.catalogWritable === true, currentPage: pageKey });
+      }
+    }
   } catch (error) {
     if (request.signal.aborted) return;
     const message =

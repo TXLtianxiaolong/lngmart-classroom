@@ -464,7 +464,7 @@ test('禁止删除资料、修改合同和写入交易，访问配置不能冒�
     await request(role, target.split('/')[0], 'PUT', {}, 405);
   }
   await request('buyer', 'contracts/contract-01', 'PUT', {}, 404);
-  await request('seller', 'quotes', 'POST', {}, 404);
-  await request('buyer', 'orders', 'POST', {}, 404);
+  await request('seller', 'quotes', 'POST', {}, 400);
+  await request('buyer', 'orders', 'POST', {}, 400);
   assert.deepEqual(await read('setup'), before);
 });

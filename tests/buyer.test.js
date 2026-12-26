@@ -57,6 +57,7 @@ test('H5 使用同源地址和买家身份，余额与运营在同一份课堂�
     active: true,
     total: '0.00',
     reserved: '0.00',
+    availableFen: 0,
     available: '0.00',
   });
   assert.deepEqual(

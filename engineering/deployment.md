@@ -1,6 +1,6 @@
 # 发布只读演示
 
-从独立 Git 仓库发布源码时，保留 [MIT 许可证](../LICENSE)、[OpenSpec 规格](../openspec/specs/) 和锁文件。先在空目录克隆并运行 `pnpm install --frozen-lockfile` 与 `pnpm check`，再点验三个角色。真实交易需要另行实现身份认证、权限、资金写入和审计，本项目的公开令牌只用于虚构演示数据。
+从独立 Git 仓库发布源码时，保留 [MIT 许可证](../LICENSE)、[OpenSpec 规格](../openspec/specs/) 和锁文件。先在空目录克隆并运行 `pnpm install --frozen-lockfile` 与 `pnpm check`，再点验三个角色。课堂资金写入和角色权限已实现，真实交易仍需另行建设生产身份认证、银行支付接入和审计保障。本项目的公开令牌只用于虚构演示数据。
 
 ## 启动网页和查询服务
 
@@ -11,7 +11,7 @@ pnpm install --prod --frozen-lockfile
 CLASSROOM_READ_ONLY=1 HOST=127.0.0.1 PORT=3000 CLASSROOM_DB_PATH=/var/lib/lngmart-classroom/demo.sqlite pnpm start
 ```
 
-公开演示时设置 `CLASSROOM_READ_ONLY=1`，三类资料写入均返回 403，终端不生成配置链接。仅在隔离的本机练习环境开放新增与编辑。部署进程需要对 SQLite 所在目录有读写权限。服务首次启动会创建数据库并写入演示数据，后续重启复用该文件。保留持久卷，升级前备份旧库。公开演示使用专用空库生成数据，避免将同学的练习库或其他客户库挂到公开实例。
+公开演示时设置 `CLASSROOM_READ_ONLY=1`，基础资料和全部交易写入均返回 403，终端不生成配置链接。交易页面仍能读取已有记录，写入失败会提示只读。仅在隔离的本机练习环境开放新增与编辑。部署进程需要对 SQLite 所在目录有读写权限。服务首次启动会创建数据库并写入演示数据，后续重启复用该文件。保留持久卷，升级前备份旧库。公开演示使用专用空库生成数据，避免将同学的练习库或其他客户库挂到公开实例。
 
 将同一站点下的后台 `/`、买家 H5 `/buyer/`、静态资源和 `/api/` 请求交给同一个服务，保留原路径、查询参数和 `Authorization` 请求头。两个网页入口都从站点根路径请求 API。代理应保留服务返回的状态码，避免将 H5、脚本或未知 API 请求统一改写为后台首页。
 
@@ -20,7 +20,7 @@ CLASSROOM_READ_ONLY=1 HOST=127.0.0.1 PORT=3000 CLASSROOM_DB_PATH=/var/lib/lngmar
 1. 访问 `/api/health`，确认返回 `{"status":"ok"}`。分别在浏览器标签页打开 `/` 和 `/buyer/`。
 2. 在后台核对卖家的 RTE-001 线路和运营的企业账户。在买家 H5 的「资料」核对相同企业、余额和收货地。直接打开 `/buyer/?page=address-detail&id=address-01` 再刷新，确认仍能查看太仓课堂收货站。
 3. 买家和卖家不显示新增、编辑按钮。普通业务身份不能访问 `/api/setup`，卖家线路没有收货地名称、精确位置或距离。
-4. 确认发布报价、订单履约、到账登记、资金流水四个后台菜单和买家的 `/buyer/?page=quotes`、`/buyer/?page=orders` 两页均显示「待实现」。刷新企业账户，确认余额未变。
+4. 确认发布报价、订单履约、到账登记、资金流水四个后台菜单和买家的 `/buyer/?page=quotes`、`/buyer/?page=orders` 两页均能打开。新库报价、订单和流水为空。尝试交易写入应返回 403，刷新企业账户确认余额未变。可写本机环境的完整演练见[操作说明](trade-user-guide.md)。
 
 ## 地图与地址
 

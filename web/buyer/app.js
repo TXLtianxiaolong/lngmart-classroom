@@ -10,10 +10,12 @@ import {
   regionLabel,
 } from '../features/location-display.js';
 import { findAddress, readBuyerProfile } from './profile.js';
+import { showBuyerQuotes } from '../features/trade-buyer.js';
+import { showOrders } from '../features/trade-orders.js';
 
 const tabs = {
-  quotes: { title: '采购报价', icon: 'tag', pending: true },
-  orders: { title: '我的订单', icon: 'order', pending: true },
+  quotes: { title: '采购报价', icon: 'tag' },
+  orders: { title: '我的订单', icon: 'order' },
   profile: { title: '买家资料', icon: 'person' },
 };
 const params = new URLSearchParams(location.search);
@@ -139,7 +141,18 @@ async function load() {
     const view = await readBuyerProfile({ signal: request.signal });
     if (request.signal.aborted) return;
     if (detail) renderAddress(view, request.signal);
-    else renderProfile(view);
+    else if (active === 'quotes' || active === 'orders') {
+      const options = {
+        headers: { Authorization: 'Bearer classroom-buyer' },
+        signal: request.signal,
+      };
+      const blocks =
+        active === 'quotes'
+          ? await showBuyerQuotes(view, options)
+          : await showOrders(view, options, true);
+      if (request.signal.aborted) return;
+      content.replaceChildren(...blocks);
+    } else renderProfile(view);
   } catch (error) {
     if (request.signal.aborted) return;
     status.dataset.kind = 'error';

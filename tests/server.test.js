@@ -127,7 +127,6 @@ test('known endpoints enforce the read-only contract and hide local data files',
       '/miniapp/pages/order-detail/index.wxml',
       '/assets/seed.json',
       '/node_modules/leaflet/package.json',
-      '/api/orders',
     ]) {
       const unknown = await fetch(origin + path);
       assert.equal(unknown.status, 404, path);
@@ -192,6 +191,13 @@ test('the local server serves the web entry, scripts, and shared theme', async (
       ['/assets/brand.svg', /image\/svg\+xml/],
       ['/directory.css', /text\/css/],
       ['/ui.js', /javascript/],
+      ['/trade.css', /text\/css/],
+      ['/features/trade-buyer.js', /javascript/],
+      ['/features/trade-client.js', /javascript/],
+      ['/features/trade-orders.js', /javascript/],
+      ['/features/trade-pages.js', /javascript/],
+      ['/features/trade-ui.js', /javascript/],
+      ['/features/trade-values.js', /javascript/],
       ['/location-map.js', /javascript/],
       ['/location-map.css', /text\/css/],
       ['/vendor/leaflet.js', /javascript/],
@@ -211,14 +217,12 @@ test('the local server serves the web entry, scripts, and shared theme', async (
   });
 });
 
-test('交易菜单保留原地址，初始版不提供交易页面脚本及业务查询', async () => {
+test('交易菜单保留原地址，业务查询只返回当前角色可见的真实初始空集', async () => {
   await withServer(':memory:', async (origin) => {
     for (const page of ['seller-quotes', 'seller-orders', 'ops-deposits', 'ops-ledger']) {
       const entry = await fetch(origin + '/?page=' + page);
       assert.equal(entry.status, 200, page);
       assert.match(await entry.text(), /id="workspace-menu"/);
-      const feature = await fetch(origin + '/features/' + page + '.js');
-      assert.equal(feature.status, 404, page);
     }
     for (const [role, path] of [
       ['seller', '/api/quotes'],
@@ -230,22 +234,21 @@ test('交易菜单保留原地址，初始版不提供交易页面脚本及业�
       const response = await fetch(origin + path, {
         headers: { Authorization: `Bearer classroom-${role}` },
       });
-      assert.equal(response.status, 404, path);
+      assert.equal(response.status, 200, path);
+      const payload = await response.json();
+      assert.ok(payload && typeof payload === 'object');
+      const collection = Object.values(payload).find(Array.isArray);
+      assert.deepEqual(collection, [], path);
     }
   });
 });
 
-test('classroom trade pages do not expose transaction writes', async () => {
+test('未纳入课堂范围的交易动作不可访问，非法写入不改变余额', async () => {
   await withServer(':memory:', async (origin) => {
     const writeEndpoints = [
-      ['seller', '/api/quotes'],
-      ['ops', '/api/deposits'],
-      ['buyer', '/api/orders'],
       ['seller', '/api/orders/classroom-order/confirm'],
       ['seller', '/api/orders/classroom-order/fulfill'],
-      ['buyer', '/api/orders/classroom-order/buyer-confirm'],
       ['buyer', '/api/orders/classroom-order/cancel'],
-      ['seller', '/api/orders/classroom-order/accept'],
       ['seller', '/api/orders/classroom-order/start'],
     ];
 
@@ -256,6 +259,22 @@ test('classroom trade pages do not expose transaction writes', async () => {
       });
       assert.equal(response.status, 404, path);
       assert.equal((await response.json()).error.code, 'NOT_FOUND');
+    }
+    for (const [role, path] of [
+      ['seller', '/api/quotes'],
+      ['ops', '/api/deposits'],
+      ['buyer', '/api/orders'],
+    ]) {
+      const response = await fetch(origin + path, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer classroom-${role}`,
+          'Content-Type': 'application/json',
+        },
+        body: '{}',
+      });
+      assert.equal(response.status, 400, path);
+      assert.ok((await response.json()).error.code);
     }
     const ops = await bootstrap(origin, 'ops');
     assert.equal(ops.accounts[0].totalFen, 0);

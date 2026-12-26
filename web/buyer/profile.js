@@ -114,6 +114,7 @@ export function toBuyerView(payload) {
       status: account.status === 'ACTIVE' ? '正常' : statusLabel(account.status),
       total: formatYuan(account.totalFen),
       reserved: formatYuan(account.reservedFen),
+      availableFen: account.availableFen,
       available: formatYuan(account.availableFen),
     },
     deliveryAddresses: deliveryAddresses

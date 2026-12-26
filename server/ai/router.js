@@ -203,7 +203,7 @@ export function createAiAssistantHandler({
       : null;
 
     if (identity.role === 'seller') {
-      const { tool, filters } = detectSellerIntent(prompt, hasAttachment);
+      const { tool, filters } = detectSellerIntent(prompt, hasAttachment, currentPage);
       let args;
       if (tool === 'draft_quotes') {
         const sites = db
@@ -220,6 +220,8 @@ export function createAiAssistantHandler({
       const result = await runSellerTool(db, identity.subjectId, tool, args, { nowMs });
       return {
         ...result,
+        fulfillmentDrafts: Array.isArray(result?.fulfillmentDrafts) ? result.fulfillmentDrafts : [],
+        orderActions: Array.isArray(result?.orderActions) ? result.orderActions : [],
         mode: 'preset',
         role: 'seller',
         notice: noticePrefix ?? result?.notice ?? DEFAULT_NOTICE,
@@ -236,6 +238,8 @@ export function createAiAssistantHandler({
           notice: noticePrefix ?? DEFAULT_NOTICE,
           toolCalls: [],
           drafts: [],
+          fulfillmentDrafts: [],
+          orderActions: [],
           items: [],
           recommendations: [],
           actions: [{ type: 'navigate', label: '查看采购报价', href: '/buyer/?page=quotes' }],
@@ -251,6 +255,8 @@ export function createAiAssistantHandler({
       );
       return {
         ...result,
+        fulfillmentDrafts: [],
+        orderActions: [],
         mode: 'preset',
         role: 'buyer',
         notice: noticePrefix ?? result?.notice ?? DEFAULT_NOTICE,

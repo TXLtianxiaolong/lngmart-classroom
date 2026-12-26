@@ -319,3 +319,36 @@ test('unimplemented classroom trade pages do not expose transaction writes', asy
     assert.equal(ops.accounts[0].reservedFen, 0);
   });
 });
+
+test('fulfill route accepts POST and PUT and rejects other HTTP methods', async () => {
+  await withServer(':memory:', async (origin) => {
+    const getRes = await fetch(origin + '/api/orders/missing-order/fulfill', {
+      headers: { Authorization: 'Bearer classroom-seller' },
+    });
+    assert.equal(getRes.status, 405);
+    assert.equal(getRes.headers.get('allow'), 'POST, PUT');
+
+    const putRes = await fetch(origin + '/api/orders/missing-order/fulfill', {
+      method: 'PUT',
+      headers: {
+        Authorization: 'Bearer classroom-seller',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        loadedTons: 20,
+        unloadedTons: 19.9,
+        loadingVoucherNo: 'LD-01',
+        unloadingVoucherNo: 'UL-01',
+      }),
+    });
+    assert.equal(putRes.status, 404);
+    assert.equal((await putRes.json()).error.code, 'NOT_FOUND');
+
+    const putAccept = await fetch(origin + '/api/orders/missing-order/accept', {
+      method: 'PUT',
+      headers: { Authorization: 'Bearer classroom-seller' },
+    });
+    assert.equal(putAccept.status, 405);
+    assert.equal(putAccept.headers.get('allow'), 'POST');
+  });
+});

@@ -1,6 +1,12 @@
 import { icon } from '../icons.js';
-import { button, canAutofocus, element, formatYuan } from '../ui.js';
+import { button, canAutofocus, element, formatYuan, settlementBasisLabel } from '../ui.js';
 import { dateLabel } from './location-display.js';
+import {
+  ORDER_STATUS_LABELS,
+  formatTonsDiff,
+  formatTonsHundredths,
+  parseTonsToHundredths,
+} from './order-shared.js';
 
 const MAX_HISTORY_MESSAGES = 20;
 const MAX_PROMPT_LENGTH = 600;
@@ -11,11 +17,12 @@ const ALLOWED_IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp']);
 const ROLE_CONFIG = {
   seller: {
     badge: '卖家模式',
-    placeholder: '向 AI 助手发价或查报价、货源、线路…',
+    placeholder: '向 AI 助手发价、填装卸凭证、接单或查报价/订单/货源/线路…',
     welcome:
-      '你可以用自然语言批量起草报价、上传报价单截图，或直接查询本方有效报价、货源地档案与配送线路运费。',
+      '你可以用自然语言批量起草报价、上传报价单或磅单截图、填写或修改装卸凭证、发起接单/开始配送确认，或查询有效报价、订单、货源地与配送线路。',
     prompts: [
       '启海明天下午6点前出厂价4800，澄港4650，江阴4500',
+      '查一下当前订单状态',
       '查一下当前有效报价',
       '查看本方货源地',
       '查看配送线路和运费',
@@ -48,6 +55,13 @@ const STATUS_META = {
   PENDING: { label: '待审核', positive: false },
   REJECTED: { label: '已退回', positive: false },
   SUSPENDED: { label: '已暂停', positive: false },
+  PENDING_ACCEPTANCE: { label: '待接单', positive: false },
+  ACCEPTED: { label: '已接单', positive: false },
+  IN_FULFILLMENT: { label: '履约中', positive: true },
+  PENDING_BUYER_CONFIRM: { label: '待买家确认', positive: false },
+  PENDING_SELLER_CONFIRM: { label: '待卖家确认', positive: false },
+  COMPLETED: { label: '已完成', positive: true },
+  CANCELLED: { label: '已取消', positive: false },
 };
 
 const DOCK_ICON_PATHS = {
@@ -121,6 +135,48 @@ function formatBytes(bytes) {
 
 function safeYuanText(fen, suffix = ' 元') {
   return Number.isSafeInteger(fen) ? formatYuan(fen) + suffix : '—';
+}
+
+function hasControlChar(text, allowNewline = false) {
+  for (const ch of text) {
+    const code = ch.codePointAt(0);
+    if (allowNewline && (code === 0x0a || code === 0x0d)) continue;
+    if (code < 0x20 || code === 0x7f) return true;
+  }
+  return false;
+}
+
+function estimateSettlementFen(deliveredFenPerTon, tonsHundredths) {
+  if (
+    !Number.isSafeInteger(deliveredFenPerTon) ||
+    deliveredFenPerTon <= 0 ||
+    !Number.isSafeInteger(tonsHundredths) ||
+    tonsHundredths <= 0
+  ) {
+    return null;
+  }
+  const fenBigInt = (BigInt(deliveredFenPerTon) * BigInt(tonsHundredths) + 50n) / 100n;
+  const fen = Number(fenBigInt);
+  if (!Number.isSafeInteger(fen) || BigInt(fen) !== fenBigInt || fen <= 0) return null;
+  return fen;
+}
+
+function orderStatusLabel(status) {
+  if (Object.hasOwn(ORDER_STATUS_LABELS, status)) return ORDER_STATUS_LABELS[status];
+  return status || '待核对';
+}
+
+function tonsInputValue(value) {
+  if (value == null || value === '') return '';
+  return String(value);
+}
+
+function formatOrderSettlementTons(order) {
+  const hundredths = Number.isSafeInteger(order?.settlementTonsHundredths)
+    ? order.settlementTonsHundredths
+    : parseTonsToHundredths(order?.settlementTons);
+  if (hundredths !== null) return formatTonsHundredths(hundredths);
+  return order?.settlementTons == null ? '—' : `${order.settlementTons} 吨`;
 }
 
 function readHistory(storageKey) {
@@ -197,6 +253,33 @@ function buildInitialDraftStates(drafts) {
   });
 }
 
+function buildInitialFulfillmentDraftStates(drafts) {
+  if (!Array.isArray(drafts)) return [];
+  return drafts.map((draft) => ({
+    loadedTonsInput: tonsInputValue(draft?.loadedTons),
+    unloadedTonsInput: tonsInputValue(draft?.unloadedTons),
+    loadingVoucherNoInput: String(draft?.loadingVoucherNo ?? ''),
+    unloadingVoucherNoInput: String(draft?.unloadingVoucherNo ?? ''),
+    vehiclePlateInput: String(draft?.vehiclePlate ?? ''),
+    sealNoInput: String(draft?.sealNo ?? ''),
+    fulfillmentNoteInput: String(draft?.fulfillmentNote ?? ''),
+    status: 'idle',
+    message: '',
+    submittedOrder: null,
+  }));
+}
+
+function buildInitialOrderActionStates(orderActions) {
+  if (!Array.isArray(orderActions)) return [];
+  return orderActions.map((action) => ({
+    vehiclePlateInput: String(action?.vehiclePlate ?? ''),
+    sealNoInput: String(action?.sealNo ?? ''),
+    status: 'idle',
+    message: '',
+    executedOrderStatus: '',
+  }));
+}
+
 function createStatusPill(status, statusLabel) {
   const mapped = status ? STATUS_META[status] : null;
   const label = statusLabel || mapped?.label || status || '';
@@ -218,6 +301,8 @@ export function mountAiDock(options = {}) {
   const getContext = typeof options.getContext === 'function' ? options.getContext : () => ({});
   const onQuotesPublished =
     typeof options.onQuotesPublished === 'function' ? options.onQuotesPublished : () => {};
+  const onOrdersChanged =
+    typeof options.onOrdersChanged === 'function' ? options.onOrdersChanged : () => {};
   const onSelectStation =
     typeof options.onSelectStation === 'function' ? options.onSelectStation : () => {};
   const onNavigate =
@@ -918,6 +1003,767 @@ export function mountAiDock(options = {}) {
     return section;
   }
 
+  function renderFulfillmentDraftSection(message) {
+    const drafts = Array.isArray(message.fulfillmentDrafts) ? message.fulfillmentDrafts : [];
+    if (!drafts.length) return null;
+
+    if (
+      !Array.isArray(message.fulfillmentDraftStates) ||
+      message.fulfillmentDraftStates.length !== drafts.length
+    ) {
+      message.fulfillmentDraftStates = buildInitialFulfillmentDraftStates(drafts);
+    }
+
+    const section = element('div', undefined, 'ai-drafts-section ai-fulfillment-section');
+
+    drafts.forEach((draft, index) => {
+      const state = message.fulfillmentDraftStates[index];
+      const isEdit = draft?.mode === 'edit' || draft?.method === 'PUT';
+      const isBlocked =
+        draft?.mode === 'blocked' ||
+        draft?.submittable === false ||
+        !draft?.endpoint ||
+        !draft?.method;
+      const isSubmitted = state.status === 'submitted';
+      let isSubmitting = false;
+
+      const card = element(
+        'article',
+        undefined,
+        'ai-draft-card ai-fulfillment-card' +
+          (isBlocked ? ' is-blocked' : '') +
+          (isSubmitted ? ' is-published' : ''),
+      );
+
+      // Header: order code, route, mode pill
+      const head = element('div', undefined, 'ai-draft-head');
+      const titleWrap = element('div', undefined, 'ai-draft-source');
+      titleWrap.append(element('code', draft?.orderNo || '未知订单'));
+      const routeText =
+        (draft?.sourceSiteName || '—') + ' → ' + (draft?.deliveryAddressName || '—');
+      titleWrap.append(element('strong', routeText));
+
+      const statusBadgeSlot = element('span', undefined, 'ai-draft-status-slot');
+      function renderModeBadge() {
+        statusBadgeSlot.replaceChildren();
+        if (state.status === 'submitted') {
+          statusBadgeSlot.append(element('span', '已提交', 'ai-pill ai-pill-success'));
+        } else if (isBlocked) {
+          statusBadgeSlot.append(element('span', '已拦截', 'ai-pill ai-pill-error'));
+        } else if (isEdit) {
+          statusBadgeSlot.append(element('span', '修改已提交凭证', 'ai-pill ai-pill-role'));
+        } else {
+          statusBadgeSlot.append(element('span', '首次提交草稿', 'ai-pill ai-pill-role'));
+        }
+      }
+      renderModeBadge();
+      head.append(titleWrap, statusBadgeSlot);
+      card.append(head);
+
+      // Meta line: buyer, settlement basis badge, order status, planned tons & price
+      const metaRow = element('div', undefined, 'ai-fulfillment-meta');
+      if (draft?.buyerName) {
+        metaRow.append(element('span', '买家：' + draft.buyerName));
+      }
+      metaRow.append(
+        element('span', settlementBasisLabel(draft?.settlementBasis), 'ai-pill ai-pill-preset'),
+      );
+      let orderStatusSpan = null;
+      if (draft?.status) {
+        const displayStatus =
+          state.status === 'submitted' && state.submittedOrder?.status
+            ? state.submittedOrder.status
+            : draft.status;
+        orderStatusSpan = element('span', '状态：' + orderStatusLabel(displayStatus));
+        metaRow.append(orderStatusSpan);
+      }
+      if (draft?.plannedTons != null) {
+        metaRow.append(element('span', '计划 ' + draft.plannedTons + ' 吨'));
+      }
+      if (Number.isSafeInteger(draft?.deliveredFenPerTon)) {
+        metaRow.append(
+          element('span', '到站价 ' + formatYuan(draft.deliveredFenPerTon) + ' 元/吨'),
+        );
+      }
+      card.append(metaRow);
+
+      // Editable fields
+      const fields = element('div', undefined, 'ai-draft-fields');
+      const disabledInitially = isBlocked || isSubmitted;
+
+      function createField(labelText, inputEl, { full = false } = {}) {
+        const label = element(
+          'label',
+          undefined,
+          'ai-draft-field' + (full ? ' ai-draft-field-full' : ''),
+        );
+        label.append(element('span', labelText), inputEl);
+        return label;
+      }
+
+      const loadedInput = element('input');
+      loadedInput.type = 'text';
+      loadedInput.inputMode = 'decimal';
+      loadedInput.value = state.loadedTonsInput;
+      loadedInput.placeholder = '如 20 或 19.95';
+      loadedInput.autocomplete = 'off';
+      loadedInput.disabled = disabledInitially;
+
+      const unloadedInput = element('input');
+      unloadedInput.type = 'text';
+      unloadedInput.inputMode = 'decimal';
+      unloadedInput.value = state.unloadedTonsInput;
+      unloadedInput.placeholder = '如 19.90';
+      unloadedInput.autocomplete = 'off';
+      unloadedInput.disabled = disabledInitially;
+
+      const loadingVoucherInput = element('input');
+      loadingVoucherInput.type = 'text';
+      loadingVoucherInput.maxLength = 64;
+      loadingVoucherInput.value = state.loadingVoucherNoInput;
+      loadingVoucherInput.placeholder = '如 LD-20261226-01';
+      loadingVoucherInput.autocomplete = 'off';
+      loadingVoucherInput.disabled = disabledInitially;
+
+      const unloadingVoucherInput = element('input');
+      unloadingVoucherInput.type = 'text';
+      unloadingVoucherInput.maxLength = 64;
+      unloadingVoucherInput.value = state.unloadingVoucherNoInput;
+      unloadingVoucherInput.placeholder = '如 UL-20261226-01';
+      unloadingVoucherInput.autocomplete = 'off';
+      unloadingVoucherInput.disabled = disabledInitially;
+
+      const vehiclePlateInput = element('input');
+      vehiclePlateInput.type = 'text';
+      vehiclePlateInput.maxLength = 32;
+      vehiclePlateInput.value = state.vehiclePlateInput;
+      vehiclePlateInput.placeholder = '如 冀A·88888';
+      vehiclePlateInput.autocomplete = 'off';
+      vehiclePlateInput.disabled = disabledInitially;
+
+      const sealNoInput = element('input');
+      sealNoInput.type = 'text';
+      sealNoInput.maxLength = 64;
+      sealNoInput.value = state.sealNoInput;
+      sealNoInput.placeholder = '如 SF-20261226-01';
+      sealNoInput.autocomplete = 'off';
+      sealNoInput.disabled = disabledInitially;
+
+      const noteInput = element('textarea');
+      noteInput.rows = 2;
+      noteInput.maxLength = 200;
+      noteInput.value = state.fulfillmentNoteInput;
+      noteInput.placeholder = '可补充装卸现场异常或交接说明（选填）';
+      noteInput.disabled = disabledInitially;
+
+      fields.append(
+        createField('实际装货净重（吨）', loadedInput),
+        createField('实际卸货净重（吨）', unloadedInput),
+        createField('装货凭证号', loadingVoucherInput),
+        createField('卸货凭证号', unloadingVoucherInput),
+        createField('车牌号（选填）', vehiclePlateInput),
+        createField('铅封号（选填）', sealNoInput),
+        createField('履约备注（选填）', noteInput, { full: true }),
+      );
+      card.append(fields);
+
+      // Real-time settlement preview
+      const preview = element('div', undefined, 'ai-fulfillment-preview');
+      preview.setAttribute('aria-label', '实时结算试算');
+      const previewGrid = element('dl', undefined, 'ai-fulfillment-preview-grid');
+
+      function createPreviewItem(labelText, { emphasis = false } = {}) {
+        const entry = element('div');
+        const dd = element('dd', '—', emphasis ? 'is-emphasis' : '');
+        entry.append(element('dt', labelText), dd);
+        return { entry, dd };
+      }
+
+      const diffMetric = createPreviewItem('装卸吨差（卸货 − 装货）');
+      const settlementTonsMetric = createPreviewItem('本单结算量');
+      const settlementFenMetric = createPreviewItem('预计结算货款', { emphasis: true });
+      const frozenFenMetric = createPreviewItem('原冻结金额');
+      frozenFenMetric.dd.textContent = safeYuanText(draft?.frozenFen);
+
+      previewGrid.append(
+        diffMetric.entry,
+        settlementTonsMetric.entry,
+        settlementFenMetric.entry,
+        frozenFenMetric.entry,
+      );
+      preview.append(previewGrid);
+      card.append(preview);
+
+      function updateCalculation() {
+        const loadedH = parseTonsToHundredths(state.loadedTonsInput);
+        const unloadedH = parseTonsToHundredths(state.unloadedTonsInput);
+
+        if (loadedH !== null && unloadedH !== null) {
+          diffMetric.dd.textContent = formatTonsDiff(loadedH, unloadedH);
+        } else {
+          diffMetric.dd.textContent = '待输入装卸净重';
+        }
+
+        if (state.status === 'submitted' && state.submittedOrder) {
+          settlementTonsMetric.dd.textContent = formatOrderSettlementTons(state.submittedOrder);
+          settlementFenMetric.dd.textContent = safeYuanText(state.submittedOrder.settlementFen);
+          return;
+        }
+
+        let settlementH = null;
+        if (draft?.settlementBasis === 'LOADED_WEIGHT') {
+          settlementH = loadedH;
+          settlementTonsMetric.dd.textContent =
+            loadedH !== null ? formatTonsHundredths(loadedH) + '（按装）' : '待输入装货净重';
+        } else if (draft?.settlementBasis === 'UNLOADED_WEIGHT') {
+          settlementH = unloadedH;
+          settlementTonsMetric.dd.textContent =
+            unloadedH !== null ? formatTonsHundredths(unloadedH) + '（按卸）' : '待输入卸货净重';
+        } else {
+          settlementTonsMetric.dd.textContent = '合同未约定结算口径';
+        }
+
+        const fen = estimateSettlementFen(draft?.deliveredFenPerTon, settlementH);
+        settlementFenMetric.dd.textContent = fen !== null ? formatYuan(fen) + ' 元' : '—';
+      }
+
+      updateCalculation();
+
+      // Warnings
+      const warnings = Array.isArray(draft?.warnings) ? draft.warnings : [];
+      if (warnings.length) {
+        const pills = element('div', undefined, 'ai-draft-warnings');
+        for (const rawWarn of warnings) {
+          const parsed = normalizeWarning(rawWarn, !isBlocked);
+          if (!parsed.message) continue;
+          pills.append(element('span', parsed.message, 'ai-warn-pill is-' + parsed.level));
+        }
+        if (pills.childElementCount) card.append(pills);
+      }
+
+      // Result line
+      const cardResult = element('p', state.message || '', 'ai-draft-result');
+      cardResult.setAttribute('role', 'status');
+      if (state.status === 'submitted') cardResult.dataset.kind = 'success';
+      else if (state.status === 'failed') cardResult.dataset.kind = 'error';
+      if (!state.message) cardResult.hidden = true;
+      card.append(cardResult);
+
+      // Footer action
+      const footer = element('div', undefined, 'ai-card-footer');
+      const idleLabel = isEdit ? '确认保存修改' : '确认提交装卸凭证';
+      const doneLabel = isEdit ? '已保存修改' : '已提交装卸凭证';
+      const pendingLabel = isEdit ? '正在保存…' : '正在提交…';
+
+      const submitBtn = button(
+        isSubmitted ? doneLabel : idleLabel,
+        'button',
+        'button primary compact',
+      );
+
+      const allInputs = [
+        loadedInput,
+        unloadedInput,
+        loadingVoucherInput,
+        unloadingVoucherInput,
+        vehiclePlateInput,
+        sealNoInput,
+        noteInput,
+      ];
+
+      function syncCardControls() {
+        const locked = isBlocked || state.status === 'submitted' || isSubmitting;
+        for (const el of allInputs) el.disabled = locked;
+        submitBtn.disabled = !writable || locked;
+        if (isSubmitting) submitBtn.textContent = pendingLabel;
+        else if (state.status === 'submitted') submitBtn.textContent = doneLabel;
+        else submitBtn.textContent = idleLabel;
+      }
+
+      function bindField(el, key, recalc = false) {
+        el.addEventListener('input', () => {
+          el.removeAttribute('aria-invalid');
+          state[key] = el.value;
+          if (recalc) updateCalculation();
+          persistMessages();
+        });
+      }
+
+      bindField(loadedInput, 'loadedTonsInput', true);
+      bindField(unloadedInput, 'unloadedTonsInput', true);
+      bindField(loadingVoucherInput, 'loadingVoucherNoInput');
+      bindField(unloadingVoucherInput, 'unloadingVoucherNoInput');
+      bindField(vehiclePlateInput, 'vehiclePlateInput');
+      bindField(sealNoInput, 'sealNoInput');
+      bindField(noteInput, 'fulfillmentNoteInput');
+
+      submitBtn.addEventListener('click', async () => {
+        if (!writable || isBlocked || state.status === 'submitted' || isSubmitting) return;
+
+        for (const el of allInputs) el.removeAttribute('aria-invalid');
+
+        const loadedH = parseTonsToHundredths(state.loadedTonsInput);
+        if (loadedH === null) {
+          loadedInput.setAttribute('aria-invalid', 'true');
+          state.status = 'failed';
+          state.message = '实际装货净重请填写 0.1 至 500 吨之间、最多两位小数的正数。';
+          cardResult.dataset.kind = 'error';
+          cardResult.textContent = state.message;
+          cardResult.hidden = false;
+          loadedInput.focus();
+          return;
+        }
+
+        const unloadedH = parseTonsToHundredths(state.unloadedTonsInput);
+        if (unloadedH === null) {
+          unloadedInput.setAttribute('aria-invalid', 'true');
+          state.status = 'failed';
+          state.message = '实际卸货净重请填写 0.1 至 500 吨之间、最多两位小数的正数。';
+          cardResult.dataset.kind = 'error';
+          cardResult.textContent = state.message;
+          cardResult.hidden = false;
+          unloadedInput.focus();
+          return;
+        }
+
+        const loadingVoucherNo = state.loadingVoucherNoInput.trim();
+        if (!loadingVoucherNo || loadingVoucherNo.length > 64 || hasControlChar(loadingVoucherNo)) {
+          loadingVoucherInput.setAttribute('aria-invalid', 'true');
+          state.status = 'failed';
+          state.message = '请填写有效的装货凭证号（1 至 64 个字符）。';
+          cardResult.dataset.kind = 'error';
+          cardResult.textContent = state.message;
+          cardResult.hidden = false;
+          loadingVoucherInput.focus();
+          return;
+        }
+
+        const unloadingVoucherNo = state.unloadingVoucherNoInput.trim();
+        if (
+          !unloadingVoucherNo ||
+          unloadingVoucherNo.length > 64 ||
+          hasControlChar(unloadingVoucherNo)
+        ) {
+          unloadingVoucherInput.setAttribute('aria-invalid', 'true');
+          state.status = 'failed';
+          state.message = '请填写有效的卸货凭证号（1 至 64 个字符）。';
+          cardResult.dataset.kind = 'error';
+          cardResult.textContent = state.message;
+          cardResult.hidden = false;
+          unloadingVoucherInput.focus();
+          return;
+        }
+
+        const vehiclePlate = state.vehiclePlateInput.trim();
+        if (vehiclePlate.length > 32 || hasControlChar(vehiclePlate)) {
+          vehiclePlateInput.setAttribute('aria-invalid', 'true');
+          state.status = 'failed';
+          state.message = '车牌号最多填写 32 个有效字符。';
+          cardResult.dataset.kind = 'error';
+          cardResult.textContent = state.message;
+          cardResult.hidden = false;
+          vehiclePlateInput.focus();
+          return;
+        }
+
+        const sealNo = state.sealNoInput.trim();
+        if (sealNo.length > 64 || hasControlChar(sealNo)) {
+          sealNoInput.setAttribute('aria-invalid', 'true');
+          state.status = 'failed';
+          state.message = '铅封号最多填写 64 个有效字符。';
+          cardResult.dataset.kind = 'error';
+          cardResult.textContent = state.message;
+          cardResult.hidden = false;
+          sealNoInput.focus();
+          return;
+        }
+
+        const fulfillmentNote = state.fulfillmentNoteInput.trim();
+        if (fulfillmentNote.length > 200 || hasControlChar(fulfillmentNote, true)) {
+          noteInput.setAttribute('aria-invalid', 'true');
+          state.status = 'failed';
+          state.message = '履约备注最多填写 200 个有效字符。';
+          cardResult.dataset.kind = 'error';
+          cardResult.textContent = state.message;
+          cardResult.hidden = false;
+          noteInput.focus();
+          return;
+        }
+
+        isSubmitting = true;
+        syncCardControls();
+        cardResult.hidden = true;
+        delete cardResult.dataset.kind;
+        cardResult.textContent = '';
+
+        try {
+          const requestBody = {
+            loadedTons: loadedH / 100,
+            unloadedTons: unloadedH / 100,
+            loadingVoucherNo,
+            unloadingVoucherNo,
+          };
+          if (isEdit || vehiclePlate) requestBody.vehiclePlate = vehiclePlate;
+          if (isEdit || sealNo) requestBody.sealNo = sealNo;
+          if (isEdit || fulfillmentNote) requestBody.fulfillmentNote = fulfillmentNote;
+
+          const response = await fetch(draft.endpoint, {
+            method: draft.method,
+            headers: {
+              Authorization: 'Bearer ' + currentToken,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify(requestBody),
+          });
+          const payload = await response.json().catch(() => null);
+          if (!response.ok) {
+            throw new Error(
+              payload?.error?.message ||
+                (isEdit
+                  ? '保存装卸凭证修改失败，请核对后重试。'
+                  : '提交装卸凭证失败，请核对后重试。'),
+            );
+          }
+
+          const updatedOrder = payload?.order ?? null;
+          state.status = 'submitted';
+          state.submittedOrder = updatedOrder
+            ? {
+                status: updatedOrder.status,
+                settlementTons: updatedOrder.settlementTons,
+                settlementTonsHundredths: updatedOrder.settlementTonsHundredths,
+                settlementFen: updatedOrder.settlementFen,
+              }
+            : null;
+
+          const settlementH = draft?.settlementBasis === 'UNLOADED_WEIGHT' ? unloadedH : loadedH;
+          const tonsText = formatOrderSettlementTons(updatedOrder ?? draft);
+          const fenText = safeYuanText(
+            updatedOrder?.settlementFen ??
+              estimateSettlementFen(draft?.deliveredFenPerTon, settlementH),
+          );
+          const orderNoText = updatedOrder?.orderNo || draft?.orderNo || '';
+          state.message =
+            (isEdit ? '已保存修改：订单 ' : '已提交装卸凭证：订单 ') +
+            orderNoText +
+            ' · 本单结算量 ' +
+            tonsText +
+            ' · 预计结算货款 ' +
+            fenText;
+
+          card.classList.add('is-published');
+          if (orderStatusSpan && updatedOrder?.status) {
+            orderStatusSpan.textContent = '状态：' + orderStatusLabel(updatedOrder.status);
+          }
+          renderModeBadge();
+          updateCalculation();
+          cardResult.dataset.kind = 'success';
+          cardResult.textContent = state.message;
+          cardResult.hidden = false;
+          persistMessages();
+
+          try {
+            onOrdersChanged();
+          } catch {
+            // Keep AI dock stable if caller callback throws.
+          }
+        } catch (error) {
+          state.status = 'failed';
+          state.message =
+            error instanceof TypeError
+              ? '无法连接课堂服务，请稍后重试。'
+              : error?.message || '操作失败，请重试。';
+          cardResult.dataset.kind = 'error';
+          cardResult.textContent = state.message;
+          cardResult.hidden = false;
+          persistMessages();
+        } finally {
+          isSubmitting = false;
+          syncCardControls();
+        }
+      });
+
+      footer.append(submitBtn);
+      if (!writable) {
+        footer.append(element('span', '当前实例为只读模式，已禁用确认提交。', 'ai-readonly-note'));
+      }
+      card.append(footer);
+      syncCardControls();
+      section.append(card);
+    });
+
+    return section;
+  }
+
+  function renderOrderActionSection(message) {
+    const orderActions = Array.isArray(message.orderActions) ? message.orderActions : [];
+    if (!orderActions.length) return null;
+
+    if (
+      !Array.isArray(message.orderActionStates) ||
+      message.orderActionStates.length !== orderActions.length
+    ) {
+      message.orderActionStates = buildInitialOrderActionStates(orderActions);
+    }
+
+    const section = element('div', undefined, 'ai-drafts-section ai-order-actions-section');
+
+    orderActions.forEach((action, index) => {
+      const state = message.orderActionStates[index];
+      const isStart = action?.action === 'start';
+      const isBlocked = action?.executable !== true || !action?.endpoint;
+      const isExecuted = state.status === 'executed';
+      let isSubmitting = false;
+
+      const card = element(
+        'article',
+        undefined,
+        'ai-draft-card ai-order-action-card' +
+          (isBlocked ? ' is-blocked' : '') +
+          (isExecuted ? ' is-published' : ''),
+      );
+
+      // Header
+      const head = element('div', undefined, 'ai-draft-head');
+      const titleWrap = element('div', undefined, 'ai-draft-source');
+      titleWrap.append(element('code', action?.orderNo || '未知订单'));
+      const routeText =
+        (action?.sourceSiteName || '—') + ' → ' + (action?.deliveryAddressName || '—');
+      titleWrap.append(element('strong', routeText));
+
+      const statusBadgeSlot = element('span', undefined, 'ai-draft-status-slot');
+      function renderStatusBadge() {
+        statusBadgeSlot.replaceChildren();
+        if (state.status === 'executed') {
+          statusBadgeSlot.append(element('span', '已执行', 'ai-pill ai-pill-success'));
+        } else if (isBlocked) {
+          statusBadgeSlot.append(element('span', '不可执行', 'ai-pill ai-pill-error'));
+        } else {
+          statusBadgeSlot.append(
+            element('span', orderStatusLabel(action?.status), 'ai-pill ai-pill-role'),
+          );
+        }
+      }
+      renderStatusBadge();
+      head.append(titleWrap, statusBadgeSlot);
+      card.append(head);
+
+      // Summary metadata
+      const metaList = element('dl', undefined, 'ai-order-action-meta');
+      const statusDd = element(
+        'dd',
+        orderStatusLabel(
+          state.status === 'executed' && state.executedOrderStatus
+            ? state.executedOrderStatus
+            : action?.status,
+        ),
+      );
+      const summaryRows = [
+        ['买家企业', action?.buyerName || '—'],
+        ['当前状态', statusDd],
+        ['计划采购吨数', action?.plannedTons != null ? action.plannedTons + ' 吨' : '—'],
+        ['锁定到站价', safeYuanText(action?.deliveredFenPerTon, ' 元/吨')],
+        ['预计货款', safeYuanText(action?.estimatedFen)],
+      ];
+      for (const [labelText, value] of summaryRows) {
+        const entry = element('div');
+        entry.append(element('dt', labelText));
+        if (value instanceof Node) entry.append(value);
+        else entry.append(element('dd', value));
+        metaList.append(entry);
+      }
+      card.append(metaList);
+
+      // Optional vehiclePlate & sealNo for start action when executable
+      const editableInputs = [];
+      let vehiclePlateInput = null;
+      let sealNoInput = null;
+      if (isStart && !isBlocked) {
+        const fields = element('div', undefined, 'ai-draft-fields');
+
+        const plateLabel = element('label', undefined, 'ai-draft-field');
+        plateLabel.append(element('span', '车牌号（选填）'));
+        vehiclePlateInput = element('input');
+        vehiclePlateInput.type = 'text';
+        vehiclePlateInput.maxLength = 32;
+        vehiclePlateInput.value = state.vehiclePlateInput;
+        vehiclePlateInput.placeholder = '如 冀A·88888';
+        vehiclePlateInput.autocomplete = 'off';
+        vehiclePlateInput.disabled = isExecuted;
+        plateLabel.append(vehiclePlateInput);
+
+        const sealLabel = element('label', undefined, 'ai-draft-field');
+        sealLabel.append(element('span', '铅封号（选填）'));
+        sealNoInput = element('input');
+        sealNoInput.type = 'text';
+        sealNoInput.maxLength = 64;
+        sealNoInput.value = state.sealNoInput;
+        sealNoInput.placeholder = '如 SF-20261226-01';
+        sealNoInput.autocomplete = 'off';
+        sealNoInput.disabled = isExecuted;
+        sealLabel.append(sealNoInput);
+
+        vehiclePlateInput.addEventListener('input', () => {
+          vehiclePlateInput.removeAttribute('aria-invalid');
+          state.vehiclePlateInput = vehiclePlateInput.value;
+          persistMessages();
+        });
+        sealNoInput.addEventListener('input', () => {
+          sealNoInput.removeAttribute('aria-invalid');
+          state.sealNoInput = sealNoInput.value;
+          persistMessages();
+        });
+
+        fields.append(plateLabel, sealLabel);
+        editableInputs.push(vehiclePlateInput, sealNoInput);
+        card.append(fields);
+      }
+
+      // Warnings
+      const warnings = Array.isArray(action?.warnings) ? action.warnings : [];
+      if (warnings.length) {
+        const pills = element('div', undefined, 'ai-draft-warnings');
+        for (const rawWarn of warnings) {
+          const parsed = normalizeWarning(rawWarn, !isBlocked);
+          if (!parsed.message) continue;
+          pills.append(element('span', parsed.message, 'ai-warn-pill is-' + parsed.level));
+        }
+        if (pills.childElementCount) card.append(pills);
+      }
+
+      // Result line
+      const cardResult = element('p', state.message || '', 'ai-draft-result');
+      cardResult.setAttribute('role', 'status');
+      if (state.status === 'executed') cardResult.dataset.kind = 'success';
+      else if (state.status === 'failed') cardResult.dataset.kind = 'error';
+      if (!state.message) cardResult.hidden = true;
+      card.append(cardResult);
+
+      // Footer
+      const footer = element('div', undefined, 'ai-card-footer');
+      const idleLabel = isStart ? '确认开始配送' : '确认接单';
+      const pendingLabel = isStart ? '正在开始配送…' : '正在接单…';
+      const doneLabel = isStart ? '已开始配送' : '已接单';
+
+      const submitBtn = button(
+        isExecuted ? doneLabel : idleLabel,
+        'button',
+        'button primary compact',
+      );
+
+      function syncControls() {
+        const locked = isBlocked || state.status === 'executed' || isSubmitting;
+        for (const el of editableInputs) el.disabled = locked;
+        submitBtn.disabled = !writable || locked;
+        if (isSubmitting) submitBtn.textContent = pendingLabel;
+        else if (state.status === 'executed') submitBtn.textContent = doneLabel;
+        else submitBtn.textContent = idleLabel;
+      }
+
+      submitBtn.addEventListener('click', async () => {
+        if (!writable || isBlocked || state.status === 'executed' || isSubmitting) return;
+
+        const requestBody = {};
+        if (isStart) {
+          const vehiclePlate = state.vehiclePlateInput.trim();
+          if (vehiclePlate.length > 32 || hasControlChar(vehiclePlate)) {
+            vehiclePlateInput?.setAttribute('aria-invalid', 'true');
+            state.status = 'failed';
+            state.message = '车牌号最多填写 32 个有效字符。';
+            cardResult.dataset.kind = 'error';
+            cardResult.textContent = state.message;
+            cardResult.hidden = false;
+            vehiclePlateInput?.focus();
+            return;
+          }
+          const sealNo = state.sealNoInput.trim();
+          if (sealNo.length > 64 || hasControlChar(sealNo)) {
+            sealNoInput?.setAttribute('aria-invalid', 'true');
+            state.status = 'failed';
+            state.message = '铅封号最多填写 64 个有效字符。';
+            cardResult.dataset.kind = 'error';
+            cardResult.textContent = state.message;
+            cardResult.hidden = false;
+            sealNoInput?.focus();
+            return;
+          }
+          if (vehiclePlate) requestBody.vehiclePlate = vehiclePlate;
+          if (sealNo) requestBody.sealNo = sealNo;
+        }
+
+        isSubmitting = true;
+        syncControls();
+        cardResult.hidden = true;
+        delete cardResult.dataset.kind;
+        cardResult.textContent = '';
+
+        try {
+          const response = await fetch(action.endpoint, {
+            method: action.method || 'POST',
+            headers: {
+              Authorization: 'Bearer ' + currentToken,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify(requestBody),
+          });
+          const payload = await response.json().catch(() => null);
+          if (!response.ok) {
+            throw new Error(
+              payload?.error?.message ||
+                (isStart ? '开始配送失败，请刷新后重试。' : '接单失败，请刷新后重试。'),
+            );
+          }
+
+          const updatedOrder = payload?.order ?? null;
+          const nextStatus = updatedOrder?.status || (isStart ? 'IN_FULFILLMENT' : 'ACCEPTED');
+          state.status = 'executed';
+          state.executedOrderStatus = nextStatus;
+          const orderNoText = updatedOrder?.orderNo || action?.orderNo || '';
+          state.message = isStart
+            ? '已开始配送：订单 ' + orderNoText + ' 进入「' + orderStatusLabel(nextStatus) + '」。'
+            : '已接单：订单 ' + orderNoText + ' 进入「' + orderStatusLabel(nextStatus) + '」。';
+
+          card.classList.add('is-published');
+          statusDd.textContent = orderStatusLabel(nextStatus);
+          renderStatusBadge();
+          cardResult.dataset.kind = 'success';
+          cardResult.textContent = state.message;
+          cardResult.hidden = false;
+          persistMessages();
+
+          try {
+            onOrdersChanged();
+          } catch {
+            // Keep AI dock stable if caller callback throws.
+          }
+        } catch (error) {
+          state.status = 'failed';
+          state.message =
+            error instanceof TypeError
+              ? '无法连接课堂服务，请稍后重试。'
+              : error?.message || '操作失败，请重试。';
+          cardResult.dataset.kind = 'error';
+          cardResult.textContent = state.message;
+          cardResult.hidden = false;
+          persistMessages();
+        } finally {
+          isSubmitting = false;
+          syncControls();
+        }
+      });
+
+      footer.append(submitBtn);
+      if (!writable) {
+        footer.append(element('span', '当前实例为只读模式，已禁用确认操作。', 'ai-readonly-note'));
+      }
+      card.append(footer);
+      syncControls();
+      section.append(card);
+    });
+
+    return section;
+  }
+
   function renderItems(items) {
     if (!Array.isArray(items) || !items.length) return null;
     const list = element('div', undefined, 'ai-items-list');
@@ -1113,6 +1959,12 @@ export function mountAiDock(options = {}) {
     const draftBlock = renderDraftSection(message);
     if (draftBlock) bubble.append(draftBlock);
 
+    const fulfillmentDraftBlock = renderFulfillmentDraftSection(message);
+    if (fulfillmentDraftBlock) bubble.append(fulfillmentDraftBlock);
+
+    const orderActionBlock = renderOrderActionSection(message);
+    if (orderActionBlock) bubble.append(orderActionBlock);
+
     const itemBlock = renderItems(message.items);
     if (itemBlock) bubble.append(itemBlock);
 
@@ -1183,7 +2035,7 @@ export function mountAiDock(options = {}) {
     const prompt = String(payload.prompt ?? '').trim();
     const attachment = payload.attachment ?? null;
     if (!prompt && !attachment) {
-      setHint('请输入自然语言指令或上传一张报价截图。', 'error');
+      setHint('请输入自然语言指令或上传一张截图。', 'error');
       return;
     }
 
@@ -1250,6 +2102,10 @@ export function mountAiDock(options = {}) {
       }
 
       const drafts = Array.isArray(data?.drafts) ? data.drafts : [];
+      const fulfillmentDrafts = Array.isArray(data?.fulfillmentDrafts)
+        ? data.fulfillmentDrafts
+        : [];
+      const orderActions = Array.isArray(data?.orderActions) ? data.orderActions : [];
       messages.push({
         id: nextId('assistant'),
         sender: 'assistant',
@@ -1260,6 +2116,10 @@ export function mountAiDock(options = {}) {
         toolCalls: Array.isArray(data?.toolCalls) ? data.toolCalls : [],
         drafts,
         draftStates: buildInitialDraftStates(drafts),
+        fulfillmentDrafts,
+        fulfillmentDraftStates: buildInitialFulfillmentDraftStates(fulfillmentDrafts),
+        orderActions,
+        orderActionStates: buildInitialOrderActionStates(orderActions),
         items: Array.isArray(data?.items) ? data.items : [],
         recommendations: Array.isArray(data?.recommendations) ? data.recommendations : [],
         actions: Array.isArray(data?.actions) ? data.actions : [],

@@ -151,10 +151,87 @@ const SELLER_TOOL_SCHEMAS = [
     function: {
       name: 'list_orders',
       description:
-        '查询归属当前卖家的采购订单列表（含订单号、状态、买家企业、货源地、收货站、采购吨数、到站价与预计货款）。',
+        '查询归属当前卖家的采购订单列表（含订单号、状态、买家企业、货源地、收货站、采购吨数、到站价、预计货款与已填装卸凭证）。',
       parameters: {
         type: 'object',
         properties: {},
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'draft_fulfillment',
+      description:
+        '为卖家订单起草首次提交（IN_FULFILLMENT）或买家确认前修改（PENDING_BUYER_CONFIRM，自动合并保留原凭证字段）的装卸凭证草稿，并执行只读状态核验与按合同口径的精确结算试算。本工具不写入数据库，若不确定订单号请先调用 list_orders。',
+      parameters: {
+        type: 'object',
+        properties: {
+          orderRef: {
+            type: 'string',
+            description:
+              '目标订单号（如 ORD-001）或订单 ID；可选，不传时若本方仅有唯一可履约/待确认订单将自动匹配',
+          },
+          loadedTons: {
+            type: 'number',
+            description: '实际装货净重，单位：吨，范围 0.1 至 500，最多两位小数，例如 20.15',
+          },
+          unloadedTons: {
+            type: 'number',
+            description: '实际卸货净重，单位：吨，范围 0.1 至 500，最多两位小数，例如 19.95',
+          },
+          loadingVoucherNo: {
+            type: 'string',
+            description: '装货凭证号 / 装车磅单号（1 至 64 个字符）',
+          },
+          unloadingVoucherNo: {
+            type: 'string',
+            description: '卸货凭证号 / 卸车磅单号（1 至 64 个字符）',
+          },
+          vehiclePlate: {
+            type: 'string',
+            description: '可选：配送车牌号，如 沪A88201',
+          },
+          sealNo: {
+            type: 'string',
+            description: '可选：铅封号',
+          },
+          fulfillmentNote: {
+            type: 'string',
+            description: '可选：履约备注（不超过 200 字符）',
+          },
+        },
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'prepare_order_action',
+      description:
+        '为卖家订单生成「确认接单（accept，要求 PENDING_ACCEPTANCE）」或「确认开始配送（start，要求 ACCEPTED）」的人工确认动作卡片。本工具严格只读、不写入数据库，且不可跳过状态机或触发资金终审。',
+      parameters: {
+        type: 'object',
+        properties: {
+          action: {
+            type: 'string',
+            enum: ['accept', 'start'],
+            description: '操作类型：accept 表示接单，start 表示开始配送',
+          },
+          orderRef: {
+            type: 'string',
+            description: '目标订单号（如 ORD-001）或订单 ID；可选，不传时若唯一则自动匹配',
+          },
+          vehiclePlate: {
+            type: 'string',
+            description: '可选：开始配送时可填写的配送车牌号，如 沪A88201',
+          },
+          sealNo: {
+            type: 'string',
+            description: '可选：开始配送时可填写的铅封号',
+          },
+        },
+        required: ['action'],
       },
     },
   },
@@ -230,10 +307,11 @@ function buildSystemPrompt(role, { currentPage, deliveryAddressId, nowMs }) {
       `当前北京时间：${beijingNow}（日历日 ${today}，时区 +08:00）；卖家当前所在页面：${currentPage || '未知'}。`,
       '工作原则：',
       '1. 必须优先调用工具查询真实业务数据，绝不编造货源地、价格、线路或订单数据。',
-      '2. 当卖家通过文字、语音或上传的报价单截图要求发布/起草报价时：先调用 list_source_sites 核对真实 sourceSiteId（如果尚未查询过），再把解析出的每条货源、出厂价（元/吨）和有效期（带 +08:00 时区的 ISO 8601 时间）传给 draft_quotes 生成待审核草稿卡片。不要声称已直接入库，应提醒用户在下方草稿卡片中核对并点击「确认发布已选草稿」。',
-      '3. 如果截图或文字中包含停用货源（如江阴）、异常低价或未指明有效期（默认明天 18:00+08:00），也如实传入 draft_quotes 让服务端风控预检并在回复中清晰提醒。',
-      '4. 严守隐私边界：卖家不能查看买家未下单前的收货站明细。',
-      '5. 回复简洁、重点突出（金额带单位 元/吨 或 元），不需要重复粘贴冗长的 JSON。',
+      '2. 报价起草：当卖家通过文字、语音或报价单截图要求发布/起草报价时，先调用 list_source_sites 核对真实 sourceSiteId（如尚未查询），再调用 draft_quotes 生成待审核报价草稿卡片；停用货源、异常低价或未指明有效期（默认明天 18:00+08:00）也如实传入让服务端风控预检。',
+      '3. 订单履约装卸凭证：当卖家通过文字、语音或磅单/过磅凭证截图要求填写、提交或修改装卸凭证（装货净重、卸货净重、装/卸货凭证号、车牌号、铅封号、备注）时，先调用 list_orders 确认本方目标订单号与状态，再调用 draft_fulfillment 生成装卸凭证草稿卡片（待买家确认订单仅传需要修改的字段即可自动保留原凭证其他字段）。',
+      '4. 接单与开始配送：当卖家明确要求接单或开始配送时，先调用 list_orders 核对订单，再调用 prepare_order_action 生成「确认接单」或「确认开始配送」确认卡片；切勿替用户触发买家确认或最终结算扣款。',
+      '5. 所有写操作（发布报价、接单、开始配送、提交/修改装卸凭证）均由用户核对下方卡片后手动点击确认按钮执行，绝不能声称已直接写入数据库。',
+      '6. 严守隐私边界：卖家不能查看买家未下单前的收货站明细；回复简洁、重点突出（金额带单位 元/吨 或 元），不输出冗长 JSON。',
     ].join('\n');
   }
   return [
@@ -264,6 +342,49 @@ function normalizeIsoDeadline(raw, fallbackIso) {
 
 function normalizeSellerToolArgs(db, sellerId, toolName, rawArgs, nowMs) {
   const args = rawArgs && typeof rawArgs === 'object' ? rawArgs : {};
+  if (toolName === 'draft_fulfillment') {
+    const normalized = { hasAttachment: false };
+    if (typeof args.orderRef === 'string' && args.orderRef.trim()) {
+      normalized.orderRef = args.orderRef.trim();
+    }
+    if (args.loadedTons !== undefined && args.loadedTons !== null && args.loadedTons !== '') {
+      normalized.loadedTons = args.loadedTons;
+    }
+    if (args.unloadedTons !== undefined && args.unloadedTons !== null && args.unloadedTons !== '') {
+      normalized.unloadedTons = args.unloadedTons;
+    }
+    if (typeof args.loadingVoucherNo === 'string' && args.loadingVoucherNo.trim()) {
+      normalized.loadingVoucherNo = args.loadingVoucherNo.trim();
+    }
+    if (typeof args.unloadingVoucherNo === 'string' && args.unloadingVoucherNo.trim()) {
+      normalized.unloadingVoucherNo = args.unloadingVoucherNo.trim();
+    }
+    if (typeof args.vehiclePlate === 'string' && args.vehiclePlate.trim()) {
+      normalized.vehiclePlate = args.vehiclePlate.trim();
+    }
+    if (typeof args.sealNo === 'string' && args.sealNo.trim()) {
+      normalized.sealNo = args.sealNo.trim();
+    }
+    if (typeof args.fulfillmentNote === 'string' && args.fulfillmentNote.trim()) {
+      normalized.fulfillmentNote = args.fulfillmentNote.trim();
+    }
+    return normalized;
+  }
+  if (toolName === 'prepare_order_action') {
+    const normalized = {
+      action: typeof args.action === 'string' ? args.action.trim().toLowerCase() : '',
+    };
+    if (typeof args.orderRef === 'string' && args.orderRef.trim()) {
+      normalized.orderRef = args.orderRef.trim();
+    }
+    if (typeof args.vehiclePlate === 'string' && args.vehiclePlate.trim()) {
+      normalized.vehiclePlate = args.vehiclePlate.trim();
+    }
+    if (typeof args.sealNo === 'string' && args.sealNo.trim()) {
+      normalized.sealNo = args.sealNo.trim();
+    }
+    return normalized;
+  }
   if (toolName !== 'draft_quotes') return args;
 
   const sites = db
@@ -341,6 +462,8 @@ function summarizeToolResultForLlm(toolName, result) {
     tool: toolName,
     reply: result.reply,
     drafts: result.drafts,
+    fulfillmentDrafts: result.fulfillmentDrafts ?? [],
+    orderActions: result.orderActions ?? [],
     items: result.items,
     recommendations: result.recommendations,
   };
@@ -410,7 +533,7 @@ export async function runLlmAssistant({
   const userText =
     prompt ||
     (identity.role === 'seller'
-      ? '请识别这张图片中的 LNG 报价单信息，调用工具匹配本方货源地并生成待审核报价草稿。'
+      ? '请识别这张图片中的业务信息：如果是 LNG 报价单，请匹配本方货源地并调用 draft_quotes 生成待审核报价草稿；如果是装卸磅单或过磅凭证，请先调用 list_orders 核对订单并调用 draft_fulfillment 提取装卸净重、凭证号、车牌号与铅封号生成装卸凭证草稿。'
       : '请识别这张图片中的采购或报价信息，结合系统真实有效报价与我的余额给出比价和备款建议。');
 
   if (attachment?.dataUrl) {
@@ -427,6 +550,8 @@ export async function runLlmAssistant({
 
   const allToolCalls = [];
   let latestDrafts = [];
+  let latestFulfillmentDrafts = [];
+  let latestOrderActions = [];
   let latestItems = [];
   let latestRecommendations = [];
   const actionsByKey = new Map();
@@ -474,12 +599,16 @@ export async function runLlmAssistant({
           'list_quotes',
           'list_routes',
           'list_orders',
+          'draft_fulfillment',
+          'prepare_order_action',
         ]);
         if (!allowed.has(toolName)) {
           toolResult = {
             reply: `不支持的工具：${toolName}`,
             toolCalls: [],
             drafts: [],
+            fulfillmentDrafts: [],
+            orderActions: [],
             items: [],
             recommendations: [],
             actions: [],
@@ -506,6 +635,8 @@ export async function runLlmAssistant({
             reply: `买家身份无权调用工具：${toolName}`,
             toolCalls: [],
             drafts: [],
+            fulfillmentDrafts: [],
+            orderActions: [],
             items: [],
             recommendations: [],
             actions: [],
@@ -523,6 +654,12 @@ export async function runLlmAssistant({
       }
       if (Array.isArray(toolResult.drafts) && toolResult.drafts.length) {
         latestDrafts = toolResult.drafts;
+      }
+      if (Array.isArray(toolResult.fulfillmentDrafts) && toolResult.fulfillmentDrafts.length) {
+        latestFulfillmentDrafts = toolResult.fulfillmentDrafts;
+      }
+      if (Array.isArray(toolResult.orderActions) && toolResult.orderActions.length) {
+        latestOrderActions = toolResult.orderActions;
       }
       if (Array.isArray(toolResult.items) && toolResult.items.length) {
         latestItems = toolResult.items;
@@ -551,6 +688,8 @@ export async function runLlmAssistant({
     notice: `真实 AI · ${config.model}（Function Calling）`,
     toolCalls: allToolCalls,
     drafts: latestDrafts,
+    fulfillmentDrafts: latestFulfillmentDrafts,
+    orderActions: latestOrderActions,
     items: latestItems,
     recommendations: latestRecommendations,
     actions: [...actionsByKey.values()],

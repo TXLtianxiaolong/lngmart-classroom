@@ -290,6 +290,9 @@ async function loadPage() {
           onQuotesPublished: () => {
             if (pageKey === 'seller-quotes') loadPage();
           },
+          onOrdersChanged: () => {
+            if (pageKey === 'seller-orders') loadPage();
+          },
           onNavigate: (href) => {
             location.href = href;
           },

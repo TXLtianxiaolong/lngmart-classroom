@@ -7,6 +7,11 @@ const LOW_PRICE_THRESHOLD_FEN = 100_000;
 const SCREENSHOT_PRESET_NOTICE =
   '当前为本地预设解析（未调用外部视觉 API），请核对并按需修改草稿后发布。';
 
+const FULFILLMENT_PRESET_NOTICE =
+  '当前为本地预设解析（未调用外部视觉 API），已生成示例装卸凭证草稿，请按实际磅单核对修改后提交。';
+
+const DECIMAL_TONS_RE = /^(\d+)(?:\.(\d{1,2}))?$/;
+
 const SCREENSHOT_PRESET_SPECS = [
   { sourceSiteId: 'source-01', exFactoryFenPerTon: 480_000 },
   { sourceSiteId: 'source-02', exFactoryFenPerTon: 465_000 },
@@ -87,6 +92,54 @@ function cleanText(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
+function parseTonsToHundredths(raw) {
+  let text;
+  if (typeof raw === 'number') {
+    if (!Number.isFinite(raw) || raw <= 0 || raw > 500) return null;
+    text = String(raw);
+  } else if (typeof raw === 'string') {
+    text = raw.trim();
+  } else {
+    return null;
+  }
+
+  const match = DECIMAL_TONS_RE.exec(text);
+  if (!match) return null;
+
+  const whole = Number(match[1]);
+  const fraction = Number((match[2] ?? '').padEnd(2, '0'));
+  if (!Number.isSafeInteger(whole) || whole > 500) return null;
+
+  const hundredths = whole * 100 + fraction;
+  if (!Number.isSafeInteger(hundredths) || hundredths < 10 || hundredths > 50000) return null;
+  return hundredths;
+}
+
+function computeSettlementFen(deliveredFenPerTon, tonsHundredths) {
+  if (
+    !Number.isSafeInteger(deliveredFenPerTon) ||
+    deliveredFenPerTon <= 0 ||
+    !Number.isSafeInteger(tonsHundredths) ||
+    tonsHundredths <= 0
+  ) {
+    return null;
+  }
+  const estimatedBigInt = (BigInt(deliveredFenPerTon) * BigInt(tonsHundredths) + 50n) / 100n;
+  const estimatedFen = Number(estimatedBigInt);
+  if (
+    !Number.isSafeInteger(estimatedFen) ||
+    BigInt(estimatedFen) !== estimatedBigInt ||
+    estimatedFen <= 0
+  ) {
+    return null;
+  }
+  return estimatedFen;
+}
+
+function formatTonsDiff(hundredthsDiff) {
+  return (hundredthsDiff / 100).toFixed(2).replace(/\.?0+$/, '');
+}
+
 function beijingDayAt(nowMs) {
   if (nowMs === undefined) return beijingDay();
   return new Date(nowMs + BEIJING_OFFSET_MS).toISOString().slice(0, 10);
@@ -162,6 +215,8 @@ function buildResult({
   notice,
   toolCalls = [],
   drafts = [],
+  fulfillmentDrafts = [],
+  orderActions = [],
   items = [],
   recommendations = [],
   actions = [],
@@ -171,6 +226,8 @@ function buildResult({
     ...(notice ? { notice } : {}),
     toolCalls,
     drafts,
+    fulfillmentDrafts,
+    orderActions,
     items,
     recommendations,
     actions,
@@ -628,67 +685,127 @@ function runListRoutes(db, sellerId, args) {
   });
 }
 
+function loadSellerOrders(db, sellerId) {
+  const hasOrdersTable = Boolean(
+    db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'orders'`).get(),
+  );
+  if (!hasOrdersTable) return [];
+
+  const orderColumns = new Set(
+    db
+      .prepare(`PRAGMA table_info(orders)`)
+      .all()
+      .map((column) => column.name),
+  );
+  const optionalSelect = [
+    ['settlement_basis', 'settlementBasis'],
+    ['accepted_at', 'acceptedAt'],
+    ['started_at', 'startedAt'],
+    ['fulfilled_at', 'fulfilledAt'],
+    ['buyer_confirmed_at', 'buyerConfirmedAt'],
+    ['seller_confirmed_at', 'sellerConfirmedAt'],
+    ['loaded_tons_hundredths', 'loadedTonsHundredths'],
+    ['unloaded_tons_hundredths', 'unloadedTonsHundredths'],
+    ['settlement_tons_hundredths', 'settlementTonsHundredths'],
+    ['settlement_fen', 'settlementFen'],
+    ['loading_voucher_no', 'loadingVoucherNo'],
+    ['unloading_voucher_no', 'unloadingVoucherNo'],
+    ['vehicle_plate', 'vehiclePlate'],
+    ['seal_no', 'sealNo'],
+    ['fulfillment_note', 'fulfillmentNote'],
+  ]
+    .map(([col, alias]) => (orderColumns.has(col) ? `o.${col} AS ${alias}` : `NULL AS ${alias}`))
+    .join(',\n                   ');
+
+  return db
+    .prepare(
+      `
+      SELECT o.id, o.order_no AS orderNo, o.status,
+             b.name AS buyerName,
+             s.name AS sourceSiteName,
+             a.name AS deliveryAddressName,
+             o.delivered_fen_per_ton AS deliveredFenPerTon,
+             o.planned_tons_hundredths AS plannedTonsHundredths,
+             o.estimated_fen AS estimatedFen,
+             o.frozen_fen AS frozenFen,
+             o.required_arrival_at AS requiredArrivalAt,
+             o.created_at AS createdAt,
+             ${optionalSelect}
+        FROM orders o
+        JOIN buyers b ON b.id = o.buyer_id
+        JOIN source_sites s ON s.id = o.source_site_id
+        JOIN delivery_addresses a ON a.id = o.delivery_address_id
+       WHERE o.seller_id = ?
+       ORDER BY o.created_at DESC, o.id DESC
+    `,
+    )
+    .all(sellerId);
+}
+
+function formatOrderListItem(row) {
+  const isFulfilled = Boolean(row.fulfilledAt);
+  let subtitle = `${row.buyerName} · ${row.plannedTonsHundredths / 100} 吨 · 到站价 ${formatYuan(row.deliveredFenPerTon)} 元/吨`;
+  let value = `预计 ${formatYuan(row.estimatedFen)} 元`;
+
+  if (isFulfilled) {
+    const parts = [row.buyerName];
+    if (Number.isSafeInteger(row.loadedTonsHundredths)) {
+      parts.push(`装货 ${row.loadedTonsHundredths / 100} 吨`);
+    }
+    if (Number.isSafeInteger(row.unloadedTonsHundredths)) {
+      parts.push(`卸货 ${row.unloadedTonsHundredths / 100} 吨`);
+    }
+    if (Number.isSafeInteger(row.settlementTonsHundredths)) {
+      parts.push(
+        `${settlementBasisLabel(row.settlementBasis)} ${row.settlementTonsHundredths / 100} 吨`,
+      );
+    } else if (row.settlementBasis) {
+      parts.push(settlementBasisLabel(row.settlementBasis));
+    }
+    const vouchers = [row.loadingVoucherNo, row.unloadingVoucherNo].filter(Boolean);
+    if (vouchers.length > 0) {
+      parts.push(`装/卸凭证 ${vouchers.join(' / ')}`);
+    }
+    subtitle = parts.join(' · ');
+    if (Number.isSafeInteger(row.settlementFen)) {
+      value = `${row.status === 'COMPLETED' ? '实扣' : '预计结算'} ${formatYuan(row.settlementFen)} 元`;
+    }
+  }
+
+  return {
+    kind: 'order',
+    id: row.id,
+    code: row.orderNo,
+    ...(row.buyerConfirmedAt && { buyerConfirmedAt: row.buyerConfirmedAt }),
+    ...(row.sellerConfirmedAt && {
+      sellerConfirmedAt: row.sellerConfirmedAt,
+      settledFen: row.settlementFen,
+    }),
+    title: `${row.sourceSiteName} → ${row.deliveryAddressName}`,
+    subtitle,
+    value,
+    status: row.status,
+    statusLabel: ORDER_STATUS_LABELS[row.status] ?? row.status,
+    href: '/?page=seller-orders',
+  };
+}
+
+function findOrderByRef(rows, orderRef) {
+  const ref = cleanText(orderRef);
+  if (!ref) return null;
+  const upperRef = ref.toUpperCase();
+  return rows.find((row) => row.id === ref || row.orderNo.toUpperCase() === upperRef) ?? null;
+}
+
+function hasExplicitTons(value) {
+  return value !== undefined && value !== null && String(value).trim() !== '';
+}
+
 function runListOrders(db, sellerId) {
   const actions = [{ type: 'navigate', label: '查看订单履约页', href: '/?page=seller-orders' }];
 
   return readSnapshot(db, () => {
-    const hasOrdersTable = Boolean(
-      db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'orders'`).get(),
-    );
-    let rows = [];
-    if (hasOrdersTable) {
-      const orderColumns = new Set(
-        db
-          .prepare(`PRAGMA table_info(orders)`)
-          .all()
-          .map((column) => column.name),
-      );
-      const optionalSelect = [
-        ['settlement_basis', 'settlementBasis'],
-        ['accepted_at', 'acceptedAt'],
-        ['started_at', 'startedAt'],
-        ['fulfilled_at', 'fulfilledAt'],
-        ['buyer_confirmed_at', 'buyerConfirmedAt'],
-        ['seller_confirmed_at', 'sellerConfirmedAt'],
-        ['loaded_tons_hundredths', 'loadedTonsHundredths'],
-        ['unloaded_tons_hundredths', 'unloadedTonsHundredths'],
-        ['settlement_tons_hundredths', 'settlementTonsHundredths'],
-        ['settlement_fen', 'settlementFen'],
-        ['loading_voucher_no', 'loadingVoucherNo'],
-        ['unloading_voucher_no', 'unloadingVoucherNo'],
-        ['vehicle_plate', 'vehiclePlate'],
-        ['seal_no', 'sealNo'],
-        ['fulfillment_note', 'fulfillmentNote'],
-      ]
-        .map(([col, alias]) =>
-          orderColumns.has(col) ? `o.${col} AS ${alias}` : `NULL AS ${alias}`,
-        )
-        .join(',\n                   ');
-
-      rows = db
-        .prepare(
-          `
-          SELECT o.id, o.order_no AS orderNo, o.status,
-                 b.name AS buyerName,
-                 s.name AS sourceSiteName,
-                 a.name AS deliveryAddressName,
-                 o.delivered_fen_per_ton AS deliveredFenPerTon,
-                 o.planned_tons_hundredths AS plannedTonsHundredths,
-                 o.estimated_fen AS estimatedFen,
-                 o.frozen_fen AS frozenFen,
-                 o.required_arrival_at AS requiredArrivalAt,
-                 o.created_at AS createdAt,
-                 ${optionalSelect}
-            FROM orders o
-            JOIN buyers b ON b.id = o.buyer_id
-            JOIN source_sites s ON s.id = o.source_site_id
-            JOIN delivery_addresses a ON a.id = o.delivery_address_id
-           WHERE o.seller_id = ?
-           ORDER BY o.created_at DESC, o.id DESC
-        `,
-        )
-        .all(sellerId);
-    }
+    const rows = loadSellerOrders(db, sellerId);
 
     if (rows.length === 0) {
       return buildResult({
@@ -705,53 +822,7 @@ function runListOrders(db, sellerId) {
       });
     }
 
-    const items = rows.map((row) => {
-      const isFulfilled = Boolean(row.fulfilledAt);
-      let subtitle = `${row.buyerName} · ${row.plannedTonsHundredths / 100} 吨 · 到站价 ${formatYuan(row.deliveredFenPerTon)} 元/吨`;
-      let value = `预计 ${formatYuan(row.estimatedFen)} 元`;
-
-      if (isFulfilled) {
-        const parts = [row.buyerName];
-        if (Number.isSafeInteger(row.loadedTonsHundredths)) {
-          parts.push(`装货 ${row.loadedTonsHundredths / 100} 吨`);
-        }
-        if (Number.isSafeInteger(row.unloadedTonsHundredths)) {
-          parts.push(`卸货 ${row.unloadedTonsHundredths / 100} 吨`);
-        }
-        if (Number.isSafeInteger(row.settlementTonsHundredths)) {
-          parts.push(
-            `${settlementBasisLabel(row.settlementBasis)} ${row.settlementTonsHundredths / 100} 吨`,
-          );
-        } else if (row.settlementBasis) {
-          parts.push(settlementBasisLabel(row.settlementBasis));
-        }
-        const vouchers = [row.loadingVoucherNo, row.unloadingVoucherNo].filter(Boolean);
-        if (vouchers.length > 0) {
-          parts.push(`装/卸凭证 ${vouchers.join(' / ')}`);
-        }
-        subtitle = parts.join(' · ');
-        if (Number.isSafeInteger(row.settlementFen)) {
-          value = `${row.status === 'COMPLETED' ? '实扣' : '预计结算'} ${formatYuan(row.settlementFen)} 元`;
-        }
-      }
-
-      return {
-        kind: 'order',
-        id: row.id,
-        code: row.orderNo,
-        ...(row.buyerConfirmedAt && { buyerConfirmedAt: row.buyerConfirmedAt }),
-        ...(row.sellerConfirmedAt && {
-          sellerConfirmedAt: row.sellerConfirmedAt,
-          settledFen: row.settlementFen,
-        }),
-        title: `${row.sourceSiteName} → ${row.deliveryAddressName}`,
-        subtitle,
-        value,
-        status: row.status,
-        statusLabel: ORDER_STATUS_LABELS[row.status] ?? row.status,
-        href: '/?page=seller-orders',
-      };
-    });
+    const items = rows.map(formatOrderListItem);
 
     const pendingCount = items.filter((item) => item.status === 'PENDING_ACCEPTANCE').length;
     const acceptedCount = items.filter((item) => item.status === 'ACCEPTED').length;
@@ -812,6 +883,532 @@ function runListOrders(db, sellerId) {
   });
 }
 
+function runDraftFulfillment(db, sellerId, args) {
+  const orderRef = cleanText(args.orderRef);
+  const hasAttachment = Boolean(args.hasAttachment || args.attachment);
+  const actions = [{ type: 'navigate', label: '查看订单履约页', href: '/?page=seller-orders' }];
+
+  return readSnapshot(db, () => {
+    const rows = loadSellerOrders(db, sellerId);
+    if (rows.length === 0) {
+      return buildResult({
+        reply: '当前暂无归属本卖家的采购订单，暂无法起草装卸凭证草稿。',
+        toolCalls: [
+          {
+            name: 'draft_fulfillment',
+            arguments: { ...(orderRef ? { orderRef } : {}), hasAttachment },
+            summary: '未找到本方订单',
+          },
+        ],
+        actions,
+      });
+    }
+
+    let order = null;
+    if (orderRef) {
+      order = findOrderByRef(rows, orderRef);
+      if (!order) {
+        const candidates = rows.filter(
+          (row) => row.status === 'IN_FULFILLMENT' || row.status === 'PENDING_BUYER_CONFIRM',
+        );
+        const listRows = candidates.length > 0 ? candidates : rows;
+        return buildResult({
+          reply: `未找到订单号或标识为「${orderRef}」的本方订单，请核对下方本方订单号后重试。`,
+          toolCalls: [
+            {
+              name: 'draft_fulfillment',
+              arguments: { orderRef, hasAttachment },
+              summary: `未匹配到订单 ${orderRef}`,
+            },
+          ],
+          items: listRows.map(formatOrderListItem),
+          actions,
+        });
+      }
+    } else {
+      const inFulfillment = rows.filter((row) => row.status === 'IN_FULFILLMENT');
+      if (inFulfillment.length === 1) {
+        order = inFulfillment[0];
+      } else if (inFulfillment.length > 1) {
+        return buildResult({
+          reply: `当前有 ${inFulfillment.length} 笔「履约中」订单（${inFulfillment.map((row) => row.orderNo).join('、')}），请指明具体订单号后再生成装卸凭证草稿。`,
+          toolCalls: [
+            {
+              name: 'draft_fulfillment',
+              arguments: { hasAttachment },
+              summary: `存在 ${inFulfillment.length} 笔履约中候选订单`,
+            },
+          ],
+          items: inFulfillment.map(formatOrderListItem),
+          actions,
+        });
+      } else {
+        const pendingBuyer = rows.filter((row) => row.status === 'PENDING_BUYER_CONFIRM');
+        if (pendingBuyer.length === 1) {
+          order = pendingBuyer[0];
+        } else if (pendingBuyer.length > 1) {
+          return buildResult({
+            reply: `当前有 ${pendingBuyer.length} 笔「待买家确认」订单（${pendingBuyer.map((row) => row.orderNo).join('、')}），请指明需要修改凭证的具体订单号。`,
+            toolCalls: [
+              {
+                name: 'draft_fulfillment',
+                arguments: { hasAttachment },
+                summary: `存在 ${pendingBuyer.length} 笔待买家确认候选订单`,
+              },
+            ],
+            items: pendingBuyer.map(formatOrderListItem),
+            actions,
+          });
+        } else {
+          return buildResult({
+            reply:
+              '当前没有处于「履约中」或「待买家确认」的本方订单可提交或修改装卸凭证，请先完成接单并开始配送。',
+            toolCalls: [
+              {
+                name: 'draft_fulfillment',
+                arguments: { hasAttachment },
+                summary: '无可填写或修改凭证的订单',
+              },
+            ],
+            items: rows.map(formatOrderListItem),
+            actions,
+          });
+        }
+      }
+    }
+
+    const plannedTons = order.plannedTonsHundredths / 100;
+    const settlementBasis =
+      order.settlementBasis === 'LOADED_WEIGHT' || order.settlementBasis === 'UNLOADED_WEIGHT'
+        ? order.settlementBasis
+        : null;
+
+    const inputHasLoaded = hasExplicitTons(args.loadedTons);
+    const inputHasUnloaded = hasExplicitTons(args.unloadedTons);
+    const inputLoadingVoucher = cleanText(args.loadingVoucherNo);
+    const inputUnloadingVoucher = cleanText(args.unloadingVoucherNo);
+    const inputVehiclePlate = cleanText(args.vehiclePlate);
+    const inputSealNo = cleanText(args.sealNo);
+    const inputFulfillmentNote = cleanText(args.fulfillmentNote);
+    const hasAnyVoucherInput =
+      inputHasLoaded ||
+      inputHasUnloaded ||
+      Boolean(inputLoadingVoucher) ||
+      Boolean(inputUnloadingVoucher);
+
+    let mode = 'blocked';
+    let method = null;
+    let endpoint = null;
+    let notice;
+    const warnings = [];
+
+    let loadedTons = Number.isSafeInteger(order.loadedTonsHundredths)
+      ? order.loadedTonsHundredths / 100
+      : null;
+    let unloadedTons = Number.isSafeInteger(order.unloadedTonsHundredths)
+      ? order.unloadedTonsHundredths / 100
+      : null;
+    let loadingVoucherNo = cleanText(order.loadingVoucherNo);
+    let unloadingVoucherNo = cleanText(order.unloadingVoucherNo);
+    let vehiclePlate = inputVehiclePlate || cleanText(order.vehiclePlate);
+    let sealNo = inputSealNo || cleanText(order.sealNo);
+    let fulfillmentNote = inputFulfillmentNote || cleanText(order.fulfillmentNote);
+
+    if (order.status === 'IN_FULFILLMENT') {
+      mode = 'create';
+      method = 'POST';
+      endpoint = `/api/orders/${encodeURIComponent(order.id)}/fulfill`;
+
+      if (hasAttachment && !hasAnyVoucherInput) {
+        loadedTons = plannedTons;
+        unloadedTons = plannedTons > 0.1 ? Number((plannedTons - 0.1).toFixed(2)) : plannedTons;
+        loadingVoucherNo = 'LD-PRESET-01';
+        unloadingVoucherNo = 'UL-PRESET-01';
+        notice = FULFILLMENT_PRESET_NOTICE;
+      } else {
+        if (inputHasLoaded) {
+          const parsed = parseTonsToHundredths(args.loadedTons);
+          if (parsed === null) {
+            loadedTons = null;
+            warnings.push({
+              level: 'warning',
+              message: '实际装货净重需在 0.1 至 500 吨之间（最多两位小数），请在卡片中修正。',
+            });
+          } else {
+            loadedTons = parsed / 100;
+          }
+        } else {
+          loadedTons = plannedTons;
+          warnings.push({
+            level: 'info',
+            message: `未提供实际装货净重，已暂按计划量 ${plannedTons} 吨预填，请按实际磅单核对。`,
+          });
+        }
+
+        if (inputHasUnloaded) {
+          const parsed = parseTonsToHundredths(args.unloadedTons);
+          if (parsed === null) {
+            unloadedTons = null;
+            warnings.push({
+              level: 'warning',
+              message: '实际卸货净重需在 0.1 至 500 吨之间（最多两位小数），请在卡片中修正。',
+            });
+          } else {
+            unloadedTons = parsed / 100;
+          }
+        } else {
+          unloadedTons = null;
+        }
+
+        loadingVoucherNo = inputLoadingVoucher;
+        unloadingVoucherNo = inputUnloadingVoucher;
+      }
+    } else if (order.status === 'PENDING_BUYER_CONFIRM') {
+      mode = 'edit';
+      method = 'PUT';
+      endpoint = `/api/orders/${encodeURIComponent(order.id)}/fulfill`;
+
+      warnings.push({
+        level: 'info',
+        message: '基于已提交凭证生成修改草稿，提交后将覆盖原凭证并重算结算量（买家确认前有效）。',
+      });
+
+      if (hasAttachment && !hasAnyVoucherInput) {
+        if (loadedTons === null) loadedTons = plannedTons;
+        if (unloadedTons === null) {
+          unloadedTons = plannedTons > 0.1 ? Number((plannedTons - 0.1).toFixed(2)) : plannedTons;
+        }
+        if (!loadingVoucherNo) loadingVoucherNo = 'LD-PRESET-01';
+        if (!unloadingVoucherNo) unloadingVoucherNo = 'UL-PRESET-01';
+        notice = FULFILLMENT_PRESET_NOTICE;
+      } else {
+        if (inputHasLoaded) {
+          const parsed = parseTonsToHundredths(args.loadedTons);
+          if (parsed === null) {
+            loadedTons = null;
+            warnings.push({
+              level: 'warning',
+              message: '实际装货净重需在 0.1 至 500 吨之间（最多两位小数），请在卡片中修正。',
+            });
+          } else {
+            loadedTons = parsed / 100;
+          }
+        }
+        if (inputHasUnloaded) {
+          const parsed = parseTonsToHundredths(args.unloadedTons);
+          if (parsed === null) {
+            unloadedTons = null;
+            warnings.push({
+              level: 'warning',
+              message: '实际卸货净重需在 0.1 至 500 吨之间（最多两位小数），请在卡片中修正。',
+            });
+          } else {
+            unloadedTons = parsed / 100;
+          }
+        }
+        if (inputLoadingVoucher) loadingVoucherNo = inputLoadingVoucher;
+        if (inputUnloadingVoucher) unloadingVoucherNo = inputUnloadingVoucher;
+      }
+    } else {
+      const blockedReasons = {
+        PENDING_ACCEPTANCE: '当前订单为「待接单」状态，需先完成接单并开始配送后再提交装卸凭证。',
+        ACCEPTED: '当前订单为「已接单」状态，需先开始配送进入「履约中」后再提交装卸凭证。',
+        PENDING_SELLER_CONFIRM:
+          '买家已完成确认（当前为「待卖家确认」），不可再修改装卸凭证，请前往订单页进行最终结算确认。',
+        COMPLETED: '当前订单已完成结算，不可再提交或修改装卸凭证。',
+        CANCELLED: '当前订单已取消，不可提交装卸凭证。',
+      };
+      warnings.push({
+        level: 'error',
+        message:
+          blockedReasons[order.status] ??
+          `当前订单处于「${ORDER_STATUS_LABELS[order.status] ?? order.status}」状态，不可提交或修改装卸凭证。`,
+      });
+    }
+
+    let submittable = false;
+    let settlementTons = null;
+    let settlementFen = null;
+
+    if (mode !== 'blocked') {
+      if (!settlementBasis) {
+        submittable = false;
+        warnings.push({
+          level: 'error',
+          message: '合同未明确约定结算口径（按装或按卸），暂无法确定本单结算量。',
+        });
+      } else {
+        submittable = true;
+      }
+
+      const loadedHundredths = loadedTons === null ? null : parseTonsToHundredths(loadedTons);
+      const unloadedHundredths = unloadedTons === null ? null : parseTonsToHundredths(unloadedTons);
+
+      if (settlementBasis === 'LOADED_WEIGHT' && loadedHundredths !== null) {
+        settlementTons = loadedHundredths / 100;
+        settlementFen = computeSettlementFen(order.deliveredFenPerTon, loadedHundredths);
+      } else if (settlementBasis === 'UNLOADED_WEIGHT' && unloadedHundredths !== null) {
+        settlementTons = unloadedHundredths / 100;
+        settlementFen = computeSettlementFen(order.deliveredFenPerTon, unloadedHundredths);
+      }
+
+      const missingFields = [];
+      if (loadedHundredths === null) missingFields.push('实际装货净重');
+      if (unloadedHundredths === null) missingFields.push('实际卸货净重');
+      if (!loadingVoucherNo) missingFields.push('装货凭证号');
+      if (!unloadingVoucherNo) missingFields.push('卸货凭证号');
+      if (missingFields.length > 0) {
+        warnings.push({
+          level: 'warning',
+          message: `缺少${missingFields.join('、')}，请在下方草稿卡片补全缺失项后再确认提交。`,
+        });
+      }
+
+      if (
+        loadedHundredths !== null &&
+        unloadedHundredths !== null &&
+        Math.abs(loadedHundredths - unloadedHundredths) > 100
+      ) {
+        const diffLabel = formatTonsDiff(Math.abs(loadedHundredths - unloadedHundredths));
+        warnings.push({
+          level: 'warning',
+          message: `装卸吨差达 ${diffLabel} 吨（超过 1 吨），请核对过磅单净重。`,
+        });
+      }
+
+      if (settlementFen !== null && settlementFen > order.frozenFen) {
+        warnings.push({
+          level: 'warning',
+          message: `预计结算货款（${formatYuan(settlementFen)} 元）高于当前冻结金额（${formatYuan(order.frozenFen)} 元），请提醒买家留意补扣差额。`,
+        });
+      }
+    } else if (
+      Number.isSafeInteger(order.settlementTonsHundredths) &&
+      Number.isSafeInteger(order.settlementFen)
+    ) {
+      settlementTons = order.settlementTonsHundredths / 100;
+      settlementFen = order.settlementFen;
+    }
+
+    const draft = {
+      orderId: order.id,
+      orderNo: order.orderNo,
+      status: order.status,
+      buyerName: order.buyerName,
+      sourceSiteName: order.sourceSiteName,
+      deliveryAddressName: order.deliveryAddressName,
+      mode,
+      method,
+      endpoint,
+      settlementBasis,
+      deliveredFenPerTon: order.deliveredFenPerTon,
+      plannedTons,
+      frozenFen: order.frozenFen,
+      loadedTons,
+      unloadedTons,
+      loadingVoucherNo,
+      unloadingVoucherNo,
+      vehiclePlate,
+      sealNo,
+      fulfillmentNote,
+      settlementTons,
+      settlementFen,
+      submittable,
+      warnings,
+    };
+
+    let reply;
+    if (mode === 'blocked') {
+      reply = `订单 ${order.orderNo} 当前为「${ORDER_STATUS_LABELS[order.status] ?? order.status}」状态，无法提交或修改装卸凭证：${warnings[0]?.message ?? ''}`;
+    } else if (!submittable) {
+      reply = `已检查订单 ${order.orderNo}，但合同未明确约定结算口径，暂不能提交装卸凭证。`;
+    } else {
+      const actionDesc = mode === 'edit' ? '修改草稿' : '装卸凭证草稿';
+      const settleText =
+        settlementTons !== null && settlementFen !== null
+          ? `按${settlementBasisLabel(settlementBasis)}试算结算量 ${settlementTons} 吨，预计结算货款 ${formatYuan(settlementFen)} 元。`
+          : '请先在卡片中补全装卸净重以试算结算货款。';
+      reply = `已为订单 ${order.orderNo} 生成${actionDesc}。${settleText}草稿尚未写入数据库，请核对下方卡片后点击确认提交。`;
+    }
+
+    return buildResult({
+      reply,
+      notice,
+      toolCalls: [
+        {
+          name: 'draft_fulfillment',
+          arguments: { orderRef: order.orderNo, mode },
+          summary: `为 ${order.orderNo} 生成装卸凭证草稿（${mode}）`,
+        },
+      ],
+      fulfillmentDrafts: [draft],
+      actions,
+    });
+  });
+}
+
+function runPrepareOrderAction(db, sellerId, args) {
+  const action = cleanText(args.action).toLowerCase();
+  const orderRef = cleanText(args.orderRef);
+  const inputVehiclePlate = cleanText(args.vehiclePlate);
+  const inputSealNo = cleanText(args.sealNo);
+  const actions = [{ type: 'navigate', label: '查看订单履约页', href: '/?page=seller-orders' }];
+
+  if (action !== 'accept' && action !== 'start') {
+    return buildResult({
+      reply: '目前仅支持准备「接单（accept）」或「开始配送（start）」确认操作卡片。',
+      toolCalls: [
+        {
+          name: 'prepare_order_action',
+          arguments: { action },
+          summary: '不支持的订单操作类型',
+        },
+      ],
+      actions,
+    });
+  }
+
+  const label = action === 'accept' ? '确认接单' : '确认开始配送';
+  const expectedStatus = action === 'accept' ? 'PENDING_ACCEPTANCE' : 'ACCEPTED';
+  const expectedStatusLabel = ORDER_STATUS_LABELS[expectedStatus];
+
+  return readSnapshot(db, () => {
+    const rows = loadSellerOrders(db, sellerId);
+    if (rows.length === 0) {
+      return buildResult({
+        reply: '当前暂无归属本卖家的采购订单，无法生成操作确认卡片。',
+        toolCalls: [
+          {
+            name: 'prepare_order_action',
+            arguments: { action, ...(orderRef ? { orderRef } : {}) },
+            summary: '未找到本方订单',
+          },
+        ],
+        actions,
+      });
+    }
+
+    let order = null;
+    if (orderRef) {
+      order = findOrderByRef(rows, orderRef);
+      if (!order) {
+        const candidates = rows.filter((row) => row.status === expectedStatus);
+        const listRows = candidates.length > 0 ? candidates : rows;
+        return buildResult({
+          reply: `未找到订单号或标识为「${orderRef}」的本方订单，请核对下方订单号后重试。`,
+          toolCalls: [
+            {
+              name: 'prepare_order_action',
+              arguments: { action, orderRef },
+              summary: `未匹配到订单 ${orderRef}`,
+            },
+          ],
+          items: listRows.map(formatOrderListItem),
+          actions,
+        });
+      }
+    } else {
+      const candidates = rows.filter((row) => row.status === expectedStatus);
+      if (candidates.length === 1) {
+        order = candidates[0];
+      } else if (candidates.length > 1) {
+        return buildResult({
+          reply: `当前有 ${candidates.length} 笔「${expectedStatusLabel}」订单（${candidates.map((row) => row.orderNo).join('、')}），请指明具体订单号后再生成${label}卡片。`,
+          toolCalls: [
+            {
+              name: 'prepare_order_action',
+              arguments: { action },
+              summary: `存在 ${candidates.length} 笔${expectedStatusLabel}候选订单`,
+            },
+          ],
+          items: candidates.map(formatOrderListItem),
+          actions,
+        });
+      } else {
+        return buildResult({
+          reply: `当前没有处于「${expectedStatusLabel}」状态的本方订单可执行${label}。`,
+          toolCalls: [
+            {
+              name: 'prepare_order_action',
+              arguments: { action },
+              summary: `无${expectedStatusLabel}订单`,
+            },
+          ],
+          items: rows.map(formatOrderListItem),
+          actions,
+        });
+      }
+    }
+
+    const executable = order.status === expectedStatus;
+    const warnings = [];
+    if (!executable) {
+      const currentLabel = ORDER_STATUS_LABELS[order.status] ?? order.status;
+      if (action === 'accept') {
+        warnings.push({
+          level: 'error',
+          message:
+            order.status === 'CANCELLED'
+              ? '当前订单已取消，无法接单。'
+              : `当前订单已处于「${currentLabel}」状态，只有「待接单」状态的订单可以接单，无需重复操作。`,
+        });
+      } else if (order.status === 'PENDING_ACCEPTANCE') {
+        warnings.push({
+          level: 'error',
+          message: '当前订单仍处于「待接单」状态，请先完成接单后再开始配送。',
+        });
+      } else if (order.status === 'IN_FULFILLMENT') {
+        warnings.push({
+          level: 'error',
+          message: '当前订单已在「履约中」，无需重复开始配送，可直接填写装卸凭证。',
+        });
+      } else {
+        warnings.push({
+          level: 'error',
+          message: `当前订单处于「${currentLabel}」状态，只有「已接单」状态的订单可以开始配送。`,
+        });
+      }
+    }
+
+    const orderAction = {
+      orderId: order.id,
+      orderNo: order.orderNo,
+      action,
+      label,
+      method: 'POST',
+      endpoint: `/api/orders/${encodeURIComponent(order.id)}/${action}`,
+      status: order.status,
+      buyerName: order.buyerName,
+      sourceSiteName: order.sourceSiteName,
+      deliveryAddressName: order.deliveryAddressName,
+      plannedTons: order.plannedTonsHundredths / 100,
+      deliveredFenPerTon: order.deliveredFenPerTon,
+      estimatedFen: order.estimatedFen,
+      vehiclePlate: inputVehiclePlate || cleanText(order.vehiclePlate),
+      sealNo: inputSealNo || cleanText(order.sealNo),
+      executable,
+      warnings,
+    };
+
+    const reply = executable
+      ? `已为订单 ${order.orderNo}（${order.sourceSiteName} → ${order.deliveryAddressName}，${orderAction.plannedTons} 吨，预计 ${formatYuan(order.estimatedFen)} 元）准备「${label}」确认卡。尚未写入数据库，请核对下方卡片后点击「${label}」。`
+      : `订单 ${order.orderNo} 当前无法执行「${label}」：${warnings[0]?.message ?? ''}`;
+
+    return buildResult({
+      reply,
+      toolCalls: [
+        {
+          name: 'prepare_order_action',
+          arguments: { action, orderRef: order.orderNo },
+          summary: `为 ${order.orderNo} 准备${label}确认卡（${executable ? '可执行' : '已拦截'}）`,
+        },
+      ],
+      orderActions: [orderAction],
+      actions,
+    });
+  });
+}
+
 export function runSellerTool(db, sellerId, toolName, args = {}, { nowMs } = {}) {
   const effectiveNowMs = Number.isFinite(nowMs) ? nowMs : Date.now();
   const today = beijingDayAt(Number.isFinite(nowMs) ? nowMs : undefined);
@@ -828,6 +1425,10 @@ export function runSellerTool(db, sellerId, toolName, args = {}, { nowMs } = {})
       return runListRoutes(db, sellerId, safeArgs);
     case 'list_orders':
       return runListOrders(db, sellerId);
+    case 'draft_fulfillment':
+      return runDraftFulfillment(db, sellerId, safeArgs);
+    case 'prepare_order_action':
+      return runPrepareOrderAction(db, sellerId, safeArgs);
     default:
       throw new Error(`Unsupported seller tool: ${toolName}`);
   }

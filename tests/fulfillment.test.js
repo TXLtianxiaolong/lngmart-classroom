@@ -12,10 +12,13 @@ import { addLocationDirectories } from '../server/migrations/002-location-direct
 import {
   OrderError,
   acceptOrder,
+  buyerConfirmOrder,
   createOrder,
   fulfillOrder,
   readOrders,
+  sellerConfirmOrder,
   startOrderFulfillment,
+  updateOrderFulfillment,
 } from '../server/orders.js';
 
 const FUTURE_ARRIVAL = '2099-06-15T08:00:00.000Z';
@@ -61,8 +64,33 @@ function createFulfillmentTestServer({ dbPath = ':memory:', readOnly = false } =
           );
         }
 
-        const actionMatch = /^\/api\/orders\/([^/]+)\/(accept|start|fulfill)$/.exec(path);
+        const actionMatch =
+          /^\/api\/orders\/([^/]+)\/(accept|start|fulfill|buyer-confirm|confirm)$/.exec(path);
         if (actionMatch) {
+          const orderId = decodeURIComponent(actionMatch[1]);
+          const action = actionMatch[2];
+          if (action === 'fulfill') {
+            if (request.method === 'POST') {
+              return sendJson(
+                response,
+                200,
+                await fulfillOrder(db, request, orderId, { readOnly }),
+              );
+            }
+            if (request.method === 'PUT') {
+              return sendJson(
+                response,
+                200,
+                await updateOrderFulfillment(db, request, orderId, { readOnly }),
+              );
+            }
+            return sendJson(
+              response,
+              405,
+              { error: { code: 'METHOD_NOT_ALLOWED', message: '此地址只支持 POST 或 PUT。' } },
+              { Allow: 'POST, PUT' },
+            );
+          }
           if (request.method !== 'POST') {
             return sendJson(
               response,
@@ -71,8 +99,6 @@ function createFulfillmentTestServer({ dbPath = ':memory:', readOnly = false } =
               { Allow: 'POST' },
             );
           }
-          const orderId = decodeURIComponent(actionMatch[1]);
-          const action = actionMatch[2];
           if (action === 'accept') {
             return sendJson(response, 200, await acceptOrder(db, request, orderId, { readOnly }));
           }
@@ -83,7 +109,18 @@ function createFulfillmentTestServer({ dbPath = ':memory:', readOnly = false } =
               await startOrderFulfillment(db, request, orderId, { readOnly }),
             );
           }
-          return sendJson(response, 200, await fulfillOrder(db, request, orderId, { readOnly }));
+          if (action === 'buyer-confirm') {
+            return sendJson(
+              response,
+              200,
+              await buyerConfirmOrder(db, request, orderId, { readOnly }),
+            );
+          }
+          return sendJson(
+            response,
+            200,
+            await sellerConfirmOrder(db, request, orderId, { readOnly }),
+          );
         }
 
         return sendJson(response, 404, { error: { code: 'NOT_FOUND', message: '未找到路由。' } });
@@ -182,11 +219,11 @@ async function createPendingOrder(origin, db, { settlementBasis = 'LOADED_WEIGHT
   return (await res.json()).order;
 }
 
-async function postAction(
+async function requestAction(
   origin,
   orderId,
   action,
-  { token = 'classroom-seller', body, contentType, omitContentType = false } = {},
+  { method = 'POST', token = 'classroom-seller', body, contentType, omitContentType = false } = {},
 ) {
   const headers = {};
   if (token) headers.Authorization = `Bearer ${token}`;
@@ -203,10 +240,18 @@ async function postAction(
     headers['Content-Type'] = contentType;
   }
   return fetch(`${origin}/api/orders/${encodeURIComponent(orderId)}/${action}`, {
-    method: 'POST',
+    method,
     headers,
     body: payload,
   });
+}
+
+async function postAction(origin, orderId, action, options = {}) {
+  return requestAction(origin, orderId, action, { ...options, method: 'POST' });
+}
+
+async function putFulfill(origin, orderId, options = {}) {
+  return requestAction(origin, orderId, 'fulfill', { ...options, method: 'PUT' });
 }
 
 async function createV6Database(dbPath) {
@@ -815,6 +860,394 @@ test('fulfillment endpoints enforce auth, roles, read-only mode, ownership, stat
         assert.equal(res.status, 403, `readOnly ${action}`);
         assert.equal((await res.json()).error.code, 'READ_ONLY');
       }
+    });
+  });
+});
+
+test('PUT /api/orders/{id}/fulfill updates vouchers under LOADED_WEIGHT, preserves/clears optional fields, keeps balances and ledger untouched, and persists across reopen', async () => {
+  await withDatabaseFile(async (dbPath) => {
+    let updatedOrder;
+
+    await withServer({ dbPath }, async (origin, db) => {
+      const created = await createPendingOrder(origin, db, { settlementBasis: 'LOADED_WEIGHT' });
+      assert.equal((await postAction(origin, created.id, 'accept')).status, 200);
+      assert.equal(
+        (
+          await postAction(origin, created.id, 'start', {
+            body: { vehiclePlate: '苏E·88888', sealNo: 'SL-INIT-01' },
+          })
+        ).status,
+        200,
+      );
+
+      const initialRes = await postAction(origin, created.id, 'fulfill', {
+        body: {
+          loadedTons: 20,
+          unloadedTons: 19.9,
+          loadingVoucherNo: 'LD-INIT-01',
+          unloadingVoucherNo: 'UL-INIT-01',
+          fulfillmentNote: '首次提交备注',
+        },
+      });
+      assert.equal(initialRes.status, 200);
+      const initialOrder = (await initialRes.json()).order;
+      assert.equal(initialOrder.status, 'PENDING_BUYER_CONFIRM');
+      assert.equal(initialOrder.settlementTons, 20);
+      assert.equal(initialOrder.settlementFen, 10_000_000);
+
+      const accountBefore = db
+        .prepare('SELECT total_fen, reserved_fen FROM accounts WHERE id = ?')
+        .get('account-01');
+      const ledgerBefore = db.prepare('SELECT * FROM ledger_entries ORDER BY id').all();
+
+      // Update 1: revise loaded/unloaded weights, vouchers, note; omit vehiclePlate & sealNo to preserve
+      const update1Res = await putFulfill(origin, created.id, {
+        body: {
+          loadedTons: 20.5,
+          unloadedTons: 20.2,
+          loadingVoucherNo: ' LD-REV-01 ',
+          unloadingVoucherNo: ' UL-REV-01 ',
+          fulfillmentNote: ' 磅单复核更正净重 ',
+        },
+      });
+      assert.equal(update1Res.status, 200);
+      const revised1 = (await update1Res.json()).order;
+      assert.equal(revised1.status, 'PENDING_BUYER_CONFIRM');
+      assert.equal(revised1.acceptedAt, initialOrder.acceptedAt);
+      assert.equal(revised1.startedAt, initialOrder.startedAt);
+      assert.ok(Date.parse(revised1.fulfilledAt) >= Date.parse(initialOrder.fulfilledAt));
+      assert.equal(revised1.loadedTons, 20.5);
+      assert.equal(revised1.loadedTonsHundredths, 2050);
+      assert.equal(revised1.unloadedTons, 20.2);
+      assert.equal(revised1.unloadedTonsHundredths, 2020);
+      assert.equal(revised1.settlementBasis, 'LOADED_WEIGHT');
+      assert.equal(revised1.settlementTons, 20.5);
+      assert.equal(revised1.settlementTonsHundredths, 2050);
+      assert.equal(revised1.settlementFen, 10_250_000);
+      assert.equal(revised1.loadingVoucherNo, 'LD-REV-01');
+      assert.equal(revised1.unloadingVoucherNo, 'UL-REV-01');
+      assert.equal(revised1.vehiclePlate, '苏E·88888');
+      assert.equal(revised1.sealNo, 'SL-INIT-01');
+      assert.equal(revised1.fulfillmentNote, '磅单复核更正净重');
+
+      // Update 2: pass empty/whitespace strings for optional fields to clear them to null
+      const update2Res = await putFulfill(origin, created.id, {
+        body: {
+          loadedTons: '19.80',
+          unloadedTons: '19.65',
+          loadingVoucherNo: 'LD-REV-02',
+          unloadingVoucherNo: 'UL-REV-02',
+          vehiclePlate: '',
+          sealNo: '   ',
+          fulfillmentNote: '',
+        },
+      });
+      assert.equal(update2Res.status, 200);
+      updatedOrder = (await update2Res.json()).order;
+      assert.equal(updatedOrder.status, 'PENDING_BUYER_CONFIRM');
+      assert.equal(updatedOrder.loadedTons, 19.8);
+      assert.equal(updatedOrder.unloadedTons, 19.65);
+      assert.equal(updatedOrder.settlementTons, 19.8);
+      assert.equal(updatedOrder.settlementTonsHundredths, 1980);
+      assert.equal(updatedOrder.settlementFen, 9_900_000);
+      assert.equal(updatedOrder.loadingVoucherNo, 'LD-REV-02');
+      assert.equal(updatedOrder.unloadingVoucherNo, 'UL-REV-02');
+      assert.equal(updatedOrder.vehiclePlate, null);
+      assert.equal(updatedOrder.sealNo, null);
+      assert.equal(updatedOrder.fulfillmentNote, null);
+
+      // Account balances & ledger entries MUST NOT change
+      const accountAfter = db
+        .prepare('SELECT total_fen, reserved_fen FROM accounts WHERE id = ?')
+        .get('account-01');
+      const ledgerAfter = db.prepare('SELECT * FROM ledger_entries ORDER BY id').all();
+      assert.deepEqual(accountAfter, accountBefore);
+      assert.deepEqual(ledgerAfter, ledgerBefore);
+
+      // Both buyer and seller GET /api/orders reflect the updated order
+      for (const token of ['classroom-buyer', 'classroom-seller']) {
+        const res = await fetch(`${origin}/api/orders`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        assert.equal(res.status, 200);
+        assert.deepEqual((await res.json()).orders, [updatedOrder]);
+      }
+    });
+
+    // Reopen database and verify persistence
+    await withServer({ dbPath }, async (origin) => {
+      const res = await fetch(`${origin}/api/orders`, {
+        headers: { Authorization: 'Bearer classroom-buyer' },
+      });
+      assert.equal(res.status, 200);
+      assert.deepEqual((await res.json()).orders, [updatedOrder]);
+    });
+  });
+});
+
+test('PUT /api/orders/{id}/fulfill recalculates settlement by unloadedTons under UNLOADED_WEIGHT', async () => {
+  await withServer({ dbPath: ':memory:' }, async (origin, db) => {
+    const order = await createPendingOrder(origin, db, { settlementBasis: 'UNLOADED_WEIGHT' });
+    assert.equal((await postAction(origin, order.id, 'accept')).status, 200);
+    assert.equal((await postAction(origin, order.id, 'start')).status, 200);
+    assert.equal(
+      (
+        await postAction(origin, order.id, 'fulfill', {
+          body: {
+            loadedTons: 20,
+            unloadedTons: 19.9,
+            loadingVoucherNo: 'LD-U-01',
+            unloadingVoucherNo: 'UL-U-01',
+          },
+        })
+      ).status,
+      200,
+    );
+
+    const accountBefore = db
+      .prepare('SELECT total_fen, reserved_fen FROM accounts WHERE id = ?')
+      .get('account-01');
+    const ledgerCountBefore = db
+      .prepare('SELECT COUNT(*) AS count FROM ledger_entries')
+      .get().count;
+
+    const updateRes = await putFulfill(origin, order.id, {
+      body: {
+        loadedTons: 20.1,
+        unloadedTons: 19.65,
+        loadingVoucherNo: 'LD-U-02',
+        unloadingVoucherNo: 'UL-U-02',
+      },
+    });
+    assert.equal(updateRes.status, 200);
+    const updated = (await updateRes.json()).order;
+    assert.equal(updated.status, 'PENDING_BUYER_CONFIRM');
+    assert.equal(updated.settlementBasis, 'UNLOADED_WEIGHT');
+    assert.equal(updated.loadedTons, 20.1);
+    assert.equal(updated.unloadedTons, 19.65);
+    assert.equal(updated.settlementTons, 19.65);
+    assert.equal(updated.settlementTonsHundredths, 1965);
+    assert.equal(updated.settlementFen, 9_825_000);
+
+    const accountAfter = db
+      .prepare('SELECT total_fen, reserved_fen FROM accounts WHERE id = ?')
+      .get('account-01');
+    assert.deepEqual(accountAfter, accountBefore);
+    assert.equal(
+      db.prepare('SELECT COUNT(*) AS count FROM ledger_entries').get().count,
+      ledgerCountBefore,
+    );
+  });
+});
+
+test('PUT /api/orders/{id}/fulfill rejects non-PENDING_BUYER_CONFIRM states with 409 CONFLICT without overwriting delivery records', async () => {
+  await withServer({ dbPath: ':memory:' }, async (origin, db) => {
+    const order = await createPendingOrder(origin, db, { settlementBasis: 'LOADED_WEIGHT' });
+    const putBody = {
+      loadedTons: 18.5,
+      unloadedTons: 18.4,
+      loadingVoucherNo: 'LD-SHOULD-FAIL',
+      unloadingVoucherNo: 'UL-SHOULD-FAIL',
+      fulfillmentNote: '不应写入',
+    };
+
+    // PENDING_ACCEPTANCE -> 409
+    const resPending = await putFulfill(origin, order.id, { body: putBody });
+    assert.equal(resPending.status, 409);
+    assert.equal((await resPending.json()).error.code, 'CONFLICT');
+
+    // ACCEPTED -> 409
+    assert.equal((await postAction(origin, order.id, 'accept')).status, 200);
+    const resAccepted = await putFulfill(origin, order.id, { body: putBody });
+    assert.equal(resAccepted.status, 409);
+    assert.equal((await resAccepted.json()).error.code, 'CONFLICT');
+
+    // IN_FULFILLMENT (not yet submitted) -> 409 and delivery columns remain null
+    assert.equal((await postAction(origin, order.id, 'start')).status, 200);
+    const resInFulfillment = await putFulfill(origin, order.id, { body: putBody });
+    assert.equal(resInFulfillment.status, 409);
+    assert.equal((await resInFulfillment.json()).error.code, 'CONFLICT');
+    const inFulfillmentRow = db
+      .prepare(
+        'SELECT status, fulfilled_at, loading_voucher_no, settlement_fen FROM orders WHERE id = ?',
+      )
+      .get(order.id);
+    assert.equal(inFulfillmentRow.status, 'IN_FULFILLMENT');
+    assert.equal(inFulfillmentRow.fulfilled_at, null);
+    assert.equal(inFulfillmentRow.loading_voucher_no, null);
+    assert.equal(inFulfillmentRow.settlement_fen, null);
+
+    // Submit initial fulfillment -> PENDING_BUYER_CONFIRM
+    const initialRes = await postAction(origin, order.id, 'fulfill', {
+      body: {
+        loadedTons: 20,
+        unloadedTons: 19.9,
+        loadingVoucherNo: 'LD-LOCKED-01',
+        unloadingVoucherNo: 'UL-LOCKED-01',
+        fulfillmentNote: '原始凭证',
+      },
+    });
+    assert.equal(initialRes.status, 200);
+
+    // Buyer confirms -> PENDING_SELLER_CONFIRM -> PUT must return 409 without overwriting
+    assert.equal(
+      (await postAction(origin, order.id, 'buyer-confirm', { token: 'classroom-buyer' })).status,
+      200,
+    );
+    const resBuyerConfirmed = await putFulfill(origin, order.id, { body: putBody });
+    assert.equal(resBuyerConfirmed.status, 409);
+    assert.equal((await resBuyerConfirmed.json()).error.code, 'CONFLICT');
+    const buyerConfirmedRow = db
+      .prepare(
+        `
+        SELECT status, loaded_tons_hundredths, unloaded_tons_hundredths,
+               settlement_tons_hundredths, settlement_fen,
+               loading_voucher_no, unloading_voucher_no, fulfillment_note
+          FROM orders
+         WHERE id = ?
+      `,
+      )
+      .get(order.id);
+    assert.equal(buyerConfirmedRow.status, 'PENDING_SELLER_CONFIRM');
+    assert.equal(buyerConfirmedRow.loaded_tons_hundredths, 2000);
+    assert.equal(buyerConfirmedRow.unloaded_tons_hundredths, 1990);
+    assert.equal(buyerConfirmedRow.settlement_tons_hundredths, 2000);
+    assert.equal(buyerConfirmedRow.settlement_fen, 10_000_000);
+    assert.equal(buyerConfirmedRow.loading_voucher_no, 'LD-LOCKED-01');
+    assert.equal(buyerConfirmedRow.unloading_voucher_no, 'UL-LOCKED-01');
+    assert.equal(buyerConfirmedRow.fulfillment_note, '原始凭证');
+
+    // Seller confirms -> COMPLETED -> PUT must return 409 without overwriting
+    assert.equal((await postAction(origin, order.id, 'confirm')).status, 200);
+    const resCompleted = await putFulfill(origin, order.id, { body: putBody });
+    assert.equal(resCompleted.status, 409);
+    assert.equal((await resCompleted.json()).error.code, 'CONFLICT');
+    const completedRow = db
+      .prepare(
+        'SELECT status, loaded_tons_hundredths, settlement_fen, loading_voucher_no FROM orders WHERE id = ?',
+      )
+      .get(order.id);
+    assert.equal(completedRow.status, 'COMPLETED');
+    assert.equal(completedRow.loaded_tons_hundredths, 2000);
+    assert.equal(completedRow.settlement_fen, 10_000_000);
+    assert.equal(completedRow.loading_voucher_no, 'LD-LOCKED-01');
+  });
+});
+
+test('PUT /api/orders/{id}/fulfill enforces auth, roles, read-only mode, ownership, input validation, media type, and HTTP methods', async () => {
+  await withDatabaseFile(async (dbPath) => {
+    let orderId;
+    const validUpdateBody = {
+      loadedTons: 19.75,
+      unloadedTons: 19.6,
+      loadingVoucherNo: 'LD-PUT-100',
+      unloadingVoucherNo: 'UL-PUT-100',
+    };
+
+    await withServer({ dbPath }, async (origin, db) => {
+      db.exec(`
+        INSERT INTO sellers (id, name) VALUES ('seller-02', '课堂卖家 B');
+        INSERT INTO identities (id, role, subject_id, display_name, token)
+        VALUES ('user-seller-02', 'seller', 'seller-02', '销售同学 B', 'classroom-seller-2');
+      `);
+      const order = await createPendingOrder(origin, db, { settlementBasis: 'LOADED_WEIGHT' });
+      orderId = order.id;
+
+      assert.equal((await postAction(origin, orderId, 'accept')).status, 200);
+      assert.equal((await postAction(origin, orderId, 'start')).status, 200);
+      assert.equal(
+        (
+          await postAction(origin, orderId, 'fulfill', {
+            body: {
+              loadedTons: 20,
+              unloadedTons: 19.9,
+              loadingVoucherNo: 'LD-BASE-01',
+              unloadingVoucherNo: 'UL-BASE-01',
+            },
+          })
+        ).status,
+        200,
+      );
+
+      // 405 METHOD_NOT_ALLOWED with Allow: POST, PUT
+      for (const method of ['GET', 'DELETE', 'PATCH']) {
+        const res = await requestAction(origin, orderId, 'fulfill', { method });
+        assert.equal(res.status, 405, method);
+        assert.equal(res.headers.get('allow'), 'POST, PUT');
+        assert.equal((await res.json()).error.code, 'METHOD_NOT_ALLOWED');
+      }
+
+      // 401 UNAUTHORIZED
+      const unauthRes = await putFulfill(origin, orderId, { token: null, body: validUpdateBody });
+      assert.equal(unauthRes.status, 401);
+      assert.equal(unauthRes.headers.get('www-authenticate'), 'Bearer');
+
+      // 403 FORBIDDEN for buyer & ops
+      for (const token of ['classroom-buyer', 'classroom-ops']) {
+        const res = await putFulfill(origin, orderId, { token, body: validUpdateBody });
+        assert.equal(res.status, 403, token);
+        assert.equal((await res.json()).error.code, 'FORBIDDEN');
+      }
+
+      // 404 NOT_FOUND for non-existent order & another seller's order
+      for (const [targetId, token] of [
+        ['order-does-not-exist', 'classroom-seller'],
+        [orderId, 'classroom-seller-2'],
+      ]) {
+        const res = await putFulfill(origin, targetId, { token, body: validUpdateBody });
+        assert.equal(res.status, 404, `${targetId} ${token}`);
+        assert.equal((await res.json()).error.code, 'NOT_FOUND');
+      }
+
+      // 415 UNSUPPORTED_MEDIA_TYPE for non-JSON
+      const badMediaRes = await putFulfill(origin, orderId, {
+        body: JSON.stringify(validUpdateBody),
+        contentType: 'text/plain',
+      });
+      assert.equal(badMediaRes.status, 415);
+      assert.equal((await badMediaRes.json()).error.code, 'UNSUPPORTED_MEDIA_TYPE');
+
+      // 400 INVALID_INPUT for malformed JSON and invalid fields
+      const badJsonRes = await putFulfill(origin, orderId, {
+        body: '{bad-json',
+        contentType: 'application/json',
+      });
+      assert.equal(badJsonRes.status, 400);
+      assert.equal((await badJsonRes.json()).error.code, 'INVALID_INPUT');
+
+      for (const badBody of [
+        { ...validUpdateBody, loadedTons: 0 },
+        { ...validUpdateBody, loadedTons: -2 },
+        { ...validUpdateBody, loadedTons: 0.05 },
+        { ...validUpdateBody, loadedTons: 500.01 },
+        { ...validUpdateBody, loadedTons: 20.123 },
+        { ...validUpdateBody, unloadedTons: 'abc' },
+        { ...validUpdateBody, unloadedTons: 0 },
+        { ...validUpdateBody, loadingVoucherNo: '' },
+        { ...validUpdateBody, loadingVoucherNo: '   ' },
+        { ...validUpdateBody, loadingVoucherNo: 'LD\n001' },
+        { ...validUpdateBody, loadingVoucherNo: 'L'.repeat(65) },
+        { ...validUpdateBody, unloadingVoucherNo: '' },
+        { ...validUpdateBody, unloadingVoucherNo: 'UL\x00001' },
+        { ...validUpdateBody, vehiclePlate: 'V'.repeat(33) },
+        { ...validUpdateBody, sealNo: 'S'.repeat(65) },
+        { ...validUpdateBody, fulfillmentNote: '备'.repeat(201) },
+        { ...validUpdateBody, fulfillmentNote: '含空字符\x00' },
+        { ...validUpdateBody, settlementTons: 19.75 },
+        { ...validUpdateBody, settlementFen: 9875000 },
+        { ...validUpdateBody, extraField: true },
+      ]) {
+        const res = await putFulfill(origin, orderId, { body: badBody });
+        assert.equal(res.status, 400, JSON.stringify(badBody));
+        assert.equal((await res.json()).error.code, 'INVALID_INPUT');
+      }
+    });
+
+    // 403 READ_ONLY in read-only mode
+    await withServer({ dbPath, readOnly: true }, async (origin) => {
+      const res = await putFulfill(origin, orderId, { body: validUpdateBody });
+      assert.equal(res.status, 403);
+      assert.equal((await res.json()).error.code, 'READ_ONLY');
     });
   });
 });

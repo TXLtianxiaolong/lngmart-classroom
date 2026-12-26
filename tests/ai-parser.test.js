@@ -5,6 +5,8 @@ import { test } from 'node:test';
 import {
   detectBuyerIntent,
   detectSellerIntent,
+  extractFulfillmentDraftArgs,
+  extractOrderActionArgs,
   extractQuoteDraftItems,
   parseChineseDeadline,
   parseTons,
@@ -556,4 +558,115 @@ test('router dispatches seller and buyer intents to tools and blocks buyer write
   } finally {
     db.close();
   }
+});
+
+test('extractFulfillmentDraftArgs and extractOrderActionArgs parse Chinese fulfillment and order-action prompts', () => {
+  assert.deepEqual(
+    extractFulfillmentDraftArgs(
+      'ORD-003 装货净重 20.15 吨，卸货净重 19.95 吨，装货凭证号 LD-2026-01，卸货单号 UL-2026-01，车牌号 苏E·88888，铅封号 SL-901，备注：夜班卸车正常',
+    ),
+    {
+      orderRef: 'ORD-003',
+      loadedTons: 20.15,
+      unloadedTons: 19.95,
+      loadingVoucherNo: 'LD-2026-01',
+      unloadingVoucherNo: 'UL-2026-01',
+      vehiclePlate: '苏E·88888',
+      sealNo: 'SL-901',
+      fulfillmentNote: '夜班卸车正常',
+    },
+  );
+
+  assert.deepEqual(extractFulfillmentDraftArgs('把 ord-004 卸货净重改成 19.85，车牌改为沪A88201'), {
+    orderRef: 'ORD-004',
+    unloadedTons: 19.85,
+    vehiclePlate: '沪A88201',
+  });
+
+  assert.deepEqual(extractFulfillmentDraftArgs('装了20吨，卸了19.8吨'), {
+    loadedTons: 20,
+    unloadedTons: 19.8,
+  });
+
+  assert.deepEqual(extractOrderActionArgs('帮我接单 ORD-001'), {
+    action: 'accept',
+    orderRef: 'ORD-001',
+  });
+  assert.deepEqual(extractOrderActionArgs('接一下 ord-001'), {
+    action: 'accept',
+    orderRef: 'ORD-001',
+  });
+  assert.deepEqual(extractOrderActionArgs('确认接单'), { action: 'accept' });
+  assert.deepEqual(extractOrderActionArgs('开始配送 ORD-002，车牌沪A88201，铅封SL-01'), {
+    action: 'start',
+    orderRef: 'ORD-002',
+    vehiclePlate: '沪A88201',
+    sealNo: 'SL-01',
+  });
+  assert.deepEqual(extractOrderActionArgs('安排发车，车牌苏E·88888'), {
+    action: 'start',
+    vehiclePlate: '苏E·88888',
+  });
+
+  // Pure query sentences must NOT trigger order actions
+  assert.equal(extractOrderActionArgs('查看接单状态'), null);
+  assert.equal(extractOrderActionArgs('有哪些待接单订单'), null);
+  assert.equal(extractOrderActionArgs('帮我看下订单履约和配送进度'), null);
+  assert.equal(extractOrderActionArgs('查看待发车订单'), null);
+});
+
+test('detectSellerIntent routes fulfillment drafts, order actions, seller-orders screenshots, and preserves query routing', () => {
+  assert.deepEqual(
+    detectSellerIntent('ORD-003 装货净重20.2吨，卸货净重19.9吨，装货凭证LD-01，卸货凭证UL-01'),
+    {
+      tool: 'draft_fulfillment',
+      filters: {
+        orderRef: 'ORD-003',
+        loadedTons: 20.2,
+        unloadedTons: 19.9,
+        loadingVoucherNo: 'LD-01',
+        unloadingVoucherNo: 'UL-01',
+      },
+    },
+  );
+
+  assert.deepEqual(detectSellerIntent('帮我修改 ORD-004 凭证，卸货净重改为19.85'), {
+    tool: 'draft_fulfillment',
+    filters: {
+      orderRef: 'ORD-004',
+      unloadedTons: 19.85,
+    },
+  });
+
+  assert.deepEqual(detectSellerIntent('帮我接单 ORD-001'), {
+    tool: 'prepare_order_action',
+    filters: { action: 'accept', orderRef: 'ORD-001' },
+  });
+
+  assert.deepEqual(detectSellerIntent('开始配送 ORD-002，车牌沪A88201'), {
+    tool: 'prepare_order_action',
+    filters: { action: 'start', orderRef: 'ORD-002', vehiclePlate: '沪A88201' },
+  });
+
+  // Pure queries continue routing to list_orders
+  assert.deepEqual(detectSellerIntent('查看接单状态'), { tool: 'list_orders', filters: {} });
+  assert.deepEqual(detectSellerIntent('有哪些待接单订单'), { tool: 'list_orders', filters: {} });
+  assert.deepEqual(detectSellerIntent('查询订单装卸凭证情况'), {
+    tool: 'list_orders',
+    filters: {},
+  });
+
+  // Attachment-only on seller-orders routes to draft_fulfillment; other pages stay draft_quotes
+  assert.deepEqual(detectSellerIntent('', true, 'seller-orders'), {
+    tool: 'draft_fulfillment',
+    filters: {},
+  });
+  assert.deepEqual(detectSellerIntent('', true, 'seller-quotes'), {
+    tool: 'draft_quotes',
+    filters: {},
+  });
+  assert.deepEqual(detectSellerIntent('', true), {
+    tool: 'draft_quotes',
+    filters: {},
+  });
 });

@@ -94,12 +94,16 @@ function createDetailSection(headingText, rows) {
   return section;
 }
 
-export function openFulfillModal(order, requestOptions, { onSubmitted } = {}) {
+export function openFulfillModal(order, requestOptions, { mode = 'create', onSubmitted } = {}) {
+  const isEdit = mode === 'edit';
+  const submitLabel = isEdit ? '保存修改' : '提交装卸凭证';
+  const submittingLabel = isEdit ? '正在保存…' : '正在提交…';
+
   const modal = element('dialog', undefined, 'catalog-dialog fulfill-dialog');
   modal.setAttribute('aria-labelledby', 'fulfill-dialog-title');
 
   const header = element('header');
-  const title = element('h2', '提交装卸凭证');
+  const title = element('h2', isEdit ? '修改装卸凭证' : '提交装卸凭证');
   title.id = 'fulfill-dialog-title';
   title.prepend(icon('truck', 21));
   const close = button('', 'button', 'catalog-close');
@@ -135,7 +139,8 @@ export function openFulfillModal(order, requestOptions, { onSubmitted } = {}) {
   loadedInput.placeholder = '如 20 或 19.95';
   loadedInput.autocomplete = 'off';
   loadedInput.required = true;
-  if (order.plannedTons != null) loadedInput.value = String(order.plannedTons);
+  if (order.loadedTons != null) loadedInput.value = String(order.loadedTons);
+  else if (order.plannedTons != null) loadedInput.value = String(order.plannedTons);
 
   const unloadedInput = element('input');
   unloadedInput.type = 'text';
@@ -144,6 +149,7 @@ export function openFulfillModal(order, requestOptions, { onSubmitted } = {}) {
   unloadedInput.placeholder = '如 19.90';
   unloadedInput.autocomplete = 'off';
   unloadedInput.required = true;
+  if (order.unloadedTons != null) unloadedInput.value = String(order.unloadedTons);
 
   const loadingVoucherInput = element('input');
   loadingVoucherInput.type = 'text';
@@ -152,6 +158,7 @@ export function openFulfillModal(order, requestOptions, { onSubmitted } = {}) {
   loadingVoucherInput.maxLength = 64;
   loadingVoucherInput.autocomplete = 'off';
   loadingVoucherInput.required = true;
+  loadingVoucherInput.value = order.loadingVoucherNo ?? '';
 
   const unloadingVoucherInput = element('input');
   unloadingVoucherInput.type = 'text';
@@ -160,6 +167,7 @@ export function openFulfillModal(order, requestOptions, { onSubmitted } = {}) {
   unloadingVoucherInput.maxLength = 64;
   unloadingVoucherInput.autocomplete = 'off';
   unloadingVoucherInput.required = true;
+  unloadingVoucherInput.value = order.unloadingVoucherNo ?? '';
 
   const vehiclePlateInput = element('input');
   vehiclePlateInput.type = 'text';
@@ -217,7 +225,9 @@ export function openFulfillModal(order, requestOptions, { onSubmitted } = {}) {
 
   const freezeNotice = element(
     'p',
-    '提交后订单进入「待买家确认」，当前冻结金额暂不扣款解冻，待买卖双方交割确认后统一结算。',
+    isEdit
+      ? '买家尚未确认前可更正装卸净重与凭证，保存后按合同口径重算预计结算货款，资金仍保持冻结。'
+      : '提交后订单进入「待买家确认」，当前冻结金额暂不扣款解冻，待买卖双方交割确认后统一结算。',
     'catalog-notice fulfill-note full-field',
   );
 
@@ -240,7 +250,7 @@ export function openFulfillModal(order, requestOptions, { onSubmitted } = {}) {
 
   const actions = element('footer');
   const cancelButton = button('取消');
-  const submitButton = button('提交装卸凭证', 'submit', 'button primary');
+  const submitButton = button(submitLabel, 'submit', 'button primary');
   actions.append(cancelButton, submitButton);
 
   form.append(panel, result, actions);
@@ -393,7 +403,7 @@ export function openFulfillModal(order, requestOptions, { onSubmitted } = {}) {
     submitButton.disabled = true;
     cancelButton.disabled = true;
     close.disabled = true;
-    submitButton.textContent = '正在提交…';
+    submitButton.textContent = submittingLabel;
     delete result.dataset.kind;
     result.textContent = '';
 
@@ -404,12 +414,12 @@ export function openFulfillModal(order, requestOptions, { onSubmitted } = {}) {
         loadingVoucherNo,
         unloadingVoucherNo,
       };
-      if (vehiclePlate) requestBody.vehiclePlate = vehiclePlate;
-      if (sealNo) requestBody.sealNo = sealNo;
-      if (fulfillmentNote) requestBody.fulfillmentNote = fulfillmentNote;
+      if (isEdit || vehiclePlate) requestBody.vehiclePlate = vehiclePlate;
+      if (isEdit || sealNo) requestBody.sealNo = sealNo;
+      if (isEdit || fulfillmentNote) requestBody.fulfillmentNote = fulfillmentNote;
 
       const response = await fetch(`/api/orders/${encodeURIComponent(order.id)}/fulfill`, {
-        method: 'POST',
+        method: isEdit ? 'PUT' : 'POST',
         headers: {
           ...requestOptions?.headers,
           'Content-Type': 'application/json',
@@ -420,7 +430,12 @@ export function openFulfillModal(order, requestOptions, { onSubmitted } = {}) {
       const payload = await response.json().catch(() => null);
       if (requestOptions?.signal?.aborted) return;
       if (!response.ok) {
-        throw new Error(payload?.error?.message || '提交装卸凭证失败，请核对输入后重试。');
+        throw new Error(
+          payload?.error?.message ||
+            (isEdit
+              ? '保存装卸凭证修改失败，请核对输入后重试。'
+              : '提交装卸凭证失败，请核对输入后重试。'),
+        );
       }
 
       modal.close();
@@ -435,13 +450,13 @@ export function openFulfillModal(order, requestOptions, { onSubmitted } = {}) {
       submitButton.disabled = false;
       cancelButton.disabled = false;
       close.disabled = false;
-      submitButton.textContent = '提交装卸凭证';
+      submitButton.textContent = submitLabel;
     }
   });
 
   document.body.append(modal);
   modal.showModal();
-  if (canAutofocus()) unloadedInput.focus();
+  if (canAutofocus()) (isEdit ? loadedInput : unloadedInput).focus();
 }
 
 export function openDeliveryRecordModal(order, requestOptions, onConfirmed) {

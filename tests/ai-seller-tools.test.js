@@ -596,3 +596,365 @@ test('list_orders handles pre-v6 missing table, empty state, real orders, seller
     db.close();
   }
 });
+
+function seedFulfillmentScenario(db) {
+  db.exec(`
+    INSERT INTO sellers (id, name) VALUES ('seller-other', '其他课堂卖家');
+    INSERT INTO buyers (id, name, status) VALUES ('buyer-other', '其他课堂买家', 'APPROVED');
+    INSERT INTO accounts (id, buyer_id, status, total_fen, reserved_fen)
+    VALUES ('account-other', 'buyer-other', 'ACTIVE', 20000000, 9760000);
+    INSERT INTO contracts (id, buyer_id, seller_id, status, expires_at, settlement_basis)
+    VALUES ('contract-other', 'buyer-other', 'seller-other', 'ACTIVE', '2099-12-31', 'LOADED_WEIGHT');
+    INSERT INTO source_sites (id, seller_id, code, name, address, kind, province, city, district, status, updated_at)
+    VALUES ('source-other', 'seller-other', 'SRC-OT-001', '他方接收站', '虚构路 9 号', 'RECEIVING_TERMINAL', '江苏省', '南通市', '如东县', 'ENABLED', '2026-12-12T00:00:00Z');
+    INSERT INTO delivery_addresses (id, buyer_id, code, name, address, province, city, district, status, updated_at)
+    VALUES ('address-other', 'buyer-other', 'DST-OT-001', '他方收货站', '虚构路 10 号', '江苏省', '苏州市', '太仓市', 'APPROVED', '2026-12-12T00:00:00Z');
+    INSERT INTO routes (id, code, source_site_id, delivery_address_id, freight_fen_per_ton, status, updated_at)
+    VALUES ('route-other', 'RTE-OT-01', 'source-other', 'address-other', 18000, 'ENABLED', '2026-12-12T00:00:00Z');
+    INSERT INTO quotes (id, code, seller_id, source_site_id, ex_factory_fen_per_ton, valid_until, status, created_at)
+    VALUES
+      ('q-f-1', 'QTE-201', 'seller-01', 'source-01', 480000, '2026-12-27T10:00:00.000Z', 'ACTIVE', '2026-12-26T00:00:00.000Z'),
+      ('q-f-2', 'QTE-202', 'seller-01', 'source-02', 465000, '2026-12-27T10:00:00.000Z', 'ACTIVE', '2026-12-26T00:05:00.000Z'),
+      ('q-f-other', 'QTE-299', 'seller-other', 'source-other', 470000, '2026-12-27T10:00:00.000Z', 'ACTIVE', '2026-12-26T00:10:00.000Z');
+
+    INSERT INTO orders (
+      id, order_no, buyer_id, seller_id, account_id, contract_id, quote_id,
+      source_site_id, delivery_address_id, route_id, settlement_basis,
+      ex_factory_fen_per_ton, freight_fen_per_ton, delivered_fen_per_ton,
+      planned_tons_hundredths, estimated_fen, frozen_fen,
+      required_arrival_at, status, idempotency_key, created_by, created_at,
+      accepted_at, started_at, fulfilled_at,
+      loaded_tons_hundredths, unloaded_tons_hundredths,
+      settlement_tons_hundredths, settlement_fen,
+      loading_voucher_no, unloading_voucher_no,
+      vehicle_plate, seal_no, fulfillment_note
+    )
+    VALUES
+      (
+        'order-pending', 'ORD-001', 'buyer-01', 'seller-01', 'account-01', 'contract-01', 'q-f-1',
+        'source-01', 'address-01', 'route-01', 'LOADED_WEIGHT',
+        480000, 20000, 500000, 2000, 10000000, 10000000,
+        '2026-12-27T10:00:00.000Z', 'PENDING_ACCEPTANCE', 'f-k1', 'user-buyer', '2026-12-26T01:00:00.000Z',
+        NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL
+      ),
+      (
+        'order-accepted', 'ORD-002', 'buyer-01', 'seller-01', 'account-01', 'contract-01', 'q-f-2',
+        'source-02', 'address-02', 'route-02', 'LOADED_WEIGHT',
+        465000, 12000, 477000, 1850, 8824500, 8824500,
+        '2026-12-27T10:00:00.000Z', 'ACCEPTED', 'f-k2', 'user-buyer', '2026-12-26T01:10:00.000Z',
+        '2026-12-26T01:12:00.000Z', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL
+      ),
+      (
+        'order-fulfilling', 'ORD-003', 'buyer-01', 'seller-01', 'account-01', 'contract-01', 'q-f-1',
+        'source-01', 'address-01', 'route-01', 'LOADED_WEIGHT',
+        480000, 20000, 500000, 2000, 10000000, 10000000,
+        '2026-12-27T10:00:00.000Z', 'IN_FULFILLMENT', 'f-k3', 'user-buyer', '2026-12-26T01:20:00.000Z',
+        '2026-12-26T01:21:00.000Z', '2026-12-26T01:25:00.000Z', NULL,
+        NULL, NULL, NULL, NULL, NULL, NULL, '沪A88201', 'SL-100', NULL
+      ),
+      (
+        'order-buyer-confirm', 'ORD-004', 'buyer-01', 'seller-01', 'account-01', 'contract-01', 'q-f-2',
+        'source-02', 'address-02', 'route-02', 'UNLOADED_WEIGHT',
+        465000, 12000, 477000, 2000, 9540000, 9540000,
+        '2026-12-27T10:00:00.000Z', 'PENDING_BUYER_CONFIRM', 'f-k4', 'user-buyer', '2026-12-26T01:30:00.000Z',
+        '2026-12-26T01:31:00.000Z', '2026-12-26T01:35:00.000Z', '2026-12-26T02:00:00.000Z',
+        2010, 1995, 1995, 9516150, 'LD-004', 'UL-004', '苏E88888', 'SL-204', '原备注'
+      ),
+      (
+        'order-seller-confirm', 'ORD-005', 'buyer-01', 'seller-01', 'account-01', 'contract-01', 'q-f-1',
+        'source-01', 'address-01', 'route-01', 'LOADED_WEIGHT',
+        480000, 20000, 500000, 2000, 10000000, 10000000,
+        '2026-12-27T10:00:00.000Z', 'PENDING_SELLER_CONFIRM', 'f-k5', 'user-buyer', '2026-12-26T01:40:00.000Z',
+        '2026-12-26T01:41:00.000Z', '2026-12-26T01:45:00.000Z', '2026-12-26T02:10:00.000Z',
+        2000, 1990, 2000, 10000000, 'LD-005', 'UL-005', '沪B11111', 'SL-205', NULL
+      ),
+      (
+        'order-other-fulfill', 'ORD-901', 'buyer-other', 'seller-other', 'account-other', 'contract-other', 'q-f-other',
+        'source-other', 'address-other', 'route-other', 'LOADED_WEIGHT',
+        470000, 18000, 488000, 2000, 9760000, 9760000,
+        '2026-12-27T11:00:00.000Z', 'IN_FULFILLMENT', 'f-k9', 'user-buyer', '2026-12-26T01:50:00.000Z',
+        '2026-12-26T01:51:00.000Z', '2026-12-26T01:55:00.000Z', NULL,
+        NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL
+      );
+  `);
+}
+
+test('draft_fulfillment creates POST draft, warns on missing/diff/exceed-frozen, and supports screenshot preset under query_only', () => {
+  const db = openClassroomDatabase(':memory:');
+  try {
+    seedFulfillmentScenario(db);
+    db.exec('PRAGMA query_only = ON');
+
+    // 1. Auto-matches unique IN_FULFILLMENT order ORD-003, computes exact BigInt settlement & warnings
+    const full = runSellerTool(
+      db,
+      'seller-01',
+      'draft_fulfillment',
+      {
+        loadedTons: 21.5,
+        unloadedTons: 20.1,
+        loadingVoucherNo: 'LD-003',
+        unloadingVoucherNo: 'UL-003',
+        fulfillmentNote: '夜班交接',
+      },
+      { nowMs: NOW_MS },
+    );
+
+    assert.equal(full.fulfillmentDrafts.length, 1);
+    const draft = full.fulfillmentDrafts[0];
+    assert.deepEqual(draft, {
+      orderId: 'order-fulfilling',
+      orderNo: 'ORD-003',
+      status: 'IN_FULFILLMENT',
+      buyerName: '课堂买家 A',
+      sourceSiteName: '启海课堂 LNG 接收站',
+      deliveryAddressName: '太仓课堂收货站',
+      mode: 'create',
+      method: 'POST',
+      endpoint: '/api/orders/order-fulfilling/fulfill',
+      settlementBasis: 'LOADED_WEIGHT',
+      deliveredFenPerTon: 500_000,
+      plannedTons: 20,
+      frozenFen: 10_000_000,
+      loadedTons: 21.5,
+      unloadedTons: 20.1,
+      loadingVoucherNo: 'LD-003',
+      unloadingVoucherNo: 'UL-003',
+      vehiclePlate: '沪A88201',
+      sealNo: 'SL-100',
+      fulfillmentNote: '夜班交接',
+      settlementTons: 21.5,
+      settlementFen: 10_750_000,
+      submittable: true,
+      warnings: [
+        { level: 'warning', message: '装卸吨差达 1.4 吨（超过 1 吨），请核对过磅单净重。' },
+        {
+          level: 'warning',
+          message:
+            '预计结算货款（107,500.00 元）高于当前冻结金额（100,000.00 元），请提醒买家留意补扣差额。',
+        },
+      ],
+    });
+
+    // 2. Partial input still submittable=true with missing-fields warning and plannedTons prefill
+    const partial = runSellerTool(
+      db,
+      'seller-01',
+      'draft_fulfillment',
+      { orderRef: 'ord-003', loadingVoucherNo: 'LD-003' },
+      { nowMs: NOW_MS },
+    );
+    const partialDraft = partial.fulfillmentDrafts[0];
+    assert.equal(partialDraft.submittable, true);
+    assert.equal(partialDraft.loadedTons, 20);
+    assert.equal(partialDraft.unloadedTons, null);
+    assert.equal(partialDraft.unloadingVoucherNo, '');
+    assert.ok(partialDraft.warnings.some((w) => w.level === 'info' && w.message.includes('预填')));
+    assert.ok(
+      partialDraft.warnings.some((w) => w.level === 'warning' && w.message.includes('补全缺失项')),
+    );
+
+    // 3. Screenshot attachment without explicit fields returns preset draft + notice
+    const preset = runSellerTool(
+      db,
+      'seller-01',
+      'draft_fulfillment',
+      { hasAttachment: true, attachment: { name: 'weigh.png', mimeType: 'image/png', size: 1000 } },
+      { nowMs: NOW_MS },
+    );
+    assert.match(preset.notice, /本地预设/);
+    assert.equal(preset.fulfillmentDrafts[0].loadedTons, 20);
+    assert.equal(preset.fulfillmentDrafts[0].unloadedTons, 19.9);
+    assert.equal(preset.fulfillmentDrafts[0].loadingVoucherNo, 'LD-PRESET-01');
+    assert.equal(preset.fulfillmentDrafts[0].unloadingVoucherNo, 'UL-PRESET-01');
+  } finally {
+    db.close();
+  }
+});
+
+test('draft_fulfillment edits PENDING_BUYER_CONFIRM by merging existing fields and blocks invalid states/contracts/foreign orders', () => {
+  const db = openClassroomDatabase(':memory:');
+  try {
+    seedFulfillmentScenario(db);
+    db.exec('PRAGMA query_only = ON');
+
+    // 1. Partial edit on PENDING_BUYER_CONFIRM merges existing loadedTons/vouchers/plate/seal/note
+    const editRes = runSellerTool(
+      db,
+      'seller-01',
+      'draft_fulfillment',
+      { orderRef: 'ORD-004', unloadedTons: 19.85 },
+      { nowMs: NOW_MS },
+    );
+    assert.equal(editRes.fulfillmentDrafts.length, 1);
+    const editDraft = editRes.fulfillmentDrafts[0];
+    assert.equal(editDraft.mode, 'edit');
+    assert.equal(editDraft.method, 'PUT');
+    assert.equal(editDraft.endpoint, '/api/orders/order-buyer-confirm/fulfill');
+    assert.equal(editDraft.loadedTons, 20.1);
+    assert.equal(editDraft.unloadedTons, 19.85);
+    assert.equal(editDraft.loadingVoucherNo, 'LD-004');
+    assert.equal(editDraft.unloadingVoucherNo, 'UL-004');
+    assert.equal(editDraft.vehiclePlate, '苏E88888');
+    assert.equal(editDraft.sealNo, 'SL-204');
+    assert.equal(editDraft.fulfillmentNote, '原备注');
+    assert.equal(editDraft.settlementTons, 19.85);
+    assert.equal(editDraft.settlementFen, 9_468_450);
+    assert.equal(editDraft.submittable, true);
+    assert.ok(
+      editDraft.warnings.some((w) => w.level === 'info' && w.message.includes('基于已提交凭证')),
+    );
+
+    // 2. Blocked statuses: PENDING_ACCEPTANCE & PENDING_SELLER_CONFIRM
+    const pendingBlocked = runSellerTool(
+      db,
+      'seller-01',
+      'draft_fulfillment',
+      { orderRef: 'ORD-001', loadedTons: 20, unloadedTons: 19.9 },
+      { nowMs: NOW_MS },
+    );
+    assert.equal(pendingBlocked.fulfillmentDrafts[0].mode, 'blocked');
+    assert.equal(pendingBlocked.fulfillmentDrafts[0].method, null);
+    assert.equal(pendingBlocked.fulfillmentDrafts[0].endpoint, null);
+    assert.equal(pendingBlocked.fulfillmentDrafts[0].submittable, false);
+    assert.equal(pendingBlocked.fulfillmentDrafts[0].warnings[0].level, 'error');
+
+    const sellerConfirmBlocked = runSellerTool(
+      db,
+      'seller-01',
+      'draft_fulfillment',
+      { orderRef: 'ORD-005', unloadedTons: 19.8 },
+      { nowMs: NOW_MS },
+    );
+    assert.equal(sellerConfirmBlocked.fulfillmentDrafts[0].mode, 'blocked');
+    assert.equal(sellerConfirmBlocked.fulfillmentDrafts[0].submittable, false);
+    assert.match(sellerConfirmBlocked.fulfillmentDrafts[0].warnings[0].message, /买家已完成确认/);
+
+    // 3. Foreign seller order is never matched
+    const foreignRes = runSellerTool(
+      db,
+      'seller-01',
+      'draft_fulfillment',
+      { orderRef: 'ORD-901', loadedTons: 20 },
+      { nowMs: NOW_MS },
+    );
+    assert.deepEqual(foreignRes.fulfillmentDrafts, []);
+    assert.match(foreignRes.reply, /未找到/);
+
+    // 4. Missing settlementBasis blocks submission
+    db.exec('PRAGMA query_only = OFF');
+    db.prepare(`UPDATE orders SET settlement_basis = NULL WHERE id = 'order-fulfilling'`).run();
+    db.exec('PRAGMA query_only = ON');
+
+    const noBasis = runSellerTool(
+      db,
+      'seller-01',
+      'draft_fulfillment',
+      {
+        orderRef: 'ORD-003',
+        loadedTons: 20,
+        unloadedTons: 19.9,
+        loadingVoucherNo: 'LD-1',
+        unloadingVoucherNo: 'UL-1',
+      },
+      { nowMs: NOW_MS },
+    );
+    assert.equal(noBasis.fulfillmentDrafts[0].submittable, false);
+    assert.ok(
+      noBasis.fulfillmentDrafts[0].warnings.some(
+        (w) => w.level === 'error' && w.message.includes('结算口径'),
+      ),
+    );
+  } finally {
+    db.close();
+  }
+});
+
+test('prepare_order_action handles accept/start confirmation cards, cross-step blocks, and isolation under query_only', () => {
+  const db = openClassroomDatabase(':memory:');
+  try {
+    seedFulfillmentScenario(db);
+    db.exec('PRAGMA query_only = ON');
+
+    // 1. Accept unique PENDING_ACCEPTANCE order (ORD-001)
+    const acceptRes = runSellerTool(
+      db,
+      'seller-01',
+      'prepare_order_action',
+      { action: 'accept' },
+      { nowMs: NOW_MS },
+    );
+    assert.equal(acceptRes.orderActions.length, 1);
+    assert.deepEqual(acceptRes.orderActions[0], {
+      orderId: 'order-pending',
+      orderNo: 'ORD-001',
+      action: 'accept',
+      label: '确认接单',
+      method: 'POST',
+      endpoint: '/api/orders/order-pending/accept',
+      status: 'PENDING_ACCEPTANCE',
+      buyerName: '课堂买家 A',
+      sourceSiteName: '启海课堂 LNG 接收站',
+      deliveryAddressName: '太仓课堂收货站',
+      plannedTons: 20,
+      deliveredFenPerTon: 500_000,
+      estimatedFen: 10_000_000,
+      vehiclePlate: '',
+      sealNo: '',
+      executable: true,
+      warnings: [],
+    });
+
+    // 2. Start unique ACCEPTED order (ORD-002) with vehiclePlate and sealNo
+    const startRes = runSellerTool(
+      db,
+      'seller-01',
+      'prepare_order_action',
+      { action: 'start', vehiclePlate: '沪A88201', sealNo: 'SL-88' },
+      { nowMs: NOW_MS },
+    );
+    assert.equal(startRes.orderActions.length, 1);
+    assert.equal(startRes.orderActions[0].orderNo, 'ORD-002');
+    assert.equal(startRes.orderActions[0].label, '确认开始配送');
+    assert.equal(startRes.orderActions[0].endpoint, '/api/orders/order-accepted/start');
+    assert.equal(startRes.orderActions[0].vehiclePlate, '沪A88201');
+    assert.equal(startRes.orderActions[0].sealNo, 'SL-88');
+    assert.equal(startRes.orderActions[0].executable, true);
+
+    // 3. Cross-step block: start on PENDING_ACCEPTANCE -> executable=false
+    const skipAccept = runSellerTool(
+      db,
+      'seller-01',
+      'prepare_order_action',
+      { action: 'start', orderRef: 'ORD-001' },
+      { nowMs: NOW_MS },
+    );
+    assert.equal(skipAccept.orderActions[0].executable, false);
+    assert.equal(skipAccept.orderActions[0].warnings[0].level, 'error');
+    assert.match(skipAccept.orderActions[0].warnings[0].message, /先完成接单/);
+
+    // 4. Repeat accept on IN_FULFILLMENT -> executable=false
+    const repeatAccept = runSellerTool(
+      db,
+      'seller-01',
+      'prepare_order_action',
+      { action: 'accept', orderRef: 'ORD-003' },
+      { nowMs: NOW_MS },
+    );
+    assert.equal(repeatAccept.orderActions[0].executable, false);
+    assert.match(repeatAccept.orderActions[0].warnings[0].message, /无需重复/);
+
+    // 5. Foreign orderRef is rejected
+    const foreignAction = runSellerTool(
+      db,
+      'seller-01',
+      'prepare_order_action',
+      { action: 'accept', orderRef: 'ORD-901' },
+      { nowMs: NOW_MS },
+    );
+    assert.deepEqual(foreignAction.orderActions, []);
+    assert.match(foreignAction.reply, /未找到/);
+  } finally {
+    db.close();
+  }
+});

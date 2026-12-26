@@ -236,7 +236,39 @@ export async function showSellerOrders(data, requestOptions) {
       return confirm;
     }
 
-    if (order.status === 'PENDING_BUYER_CONFIRM' || order.fulfilledAt) {
+    if (order.status === 'PENDING_BUYER_CONFIRM') {
+      const recordButton = button('查看交货记录', 'button', 'button compact');
+      recordButton.addEventListener('click', () => openDeliveryRecordModal(order, requestOptions));
+      if (!writable) return recordButton;
+
+      const editButton = button('修改凭证', 'button', 'button primary compact');
+      editButton.addEventListener('click', () => {
+        openFulfillModal(order, requestOptions, {
+          mode: 'edit',
+          onSubmitted: async (updatedOrder) => {
+            const target = updatedOrder ?? order;
+            const summaryParts = [
+              settlementBasisLabel(target.settlementBasis),
+              `本单结算量 ${formatSettlementTons(target)}`,
+            ];
+            if (Number.isSafeInteger(target.settlementFen)) {
+              summaryParts.push(`预计结算货款 ${formatYuan(target.settlementFen)} 元`);
+            }
+            setBanner(
+              'success',
+              `订单 ${target.orderNo} 装卸凭证已更新（${summaryParts.join('，')}）。`,
+            );
+            await refreshOrders(target);
+          },
+        });
+      });
+
+      const group = element('div', undefined, 'table-actions');
+      group.append(editButton, recordButton);
+      return group;
+    }
+
+    if (order.fulfilledAt) {
       const recordButton = button('查看交货记录', 'button', 'button compact');
       recordButton.addEventListener('click', () => openDeliveryRecordModal(order, requestOptions));
       return recordButton;

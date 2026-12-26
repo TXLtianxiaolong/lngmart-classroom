@@ -549,21 +549,115 @@ body.buyer.has-ai-dock main {
   min-width: 0;
 }
 
+.ai-draft-field-full {
+  grid-column: 1 / -1;
+}
+
 .ai-draft-field span {
   font-size: 12px;
   color: var(--color-muted);
   font-weight: 550;
 }
 
-.ai-draft-field input {
+.ai-draft-field input,
+.ai-draft-field textarea {
   min-height: 36px;
   padding: 6px 10px;
   font-size: 13.5px;
+  width: 100%;
 }
 
-.ai-draft-field input[aria-invalid='true'] {
+.ai-draft-field textarea {
+  min-height: 56px;
+  resize: vertical;
+  line-height: 1.45;
+}
+
+.ai-draft-field input[aria-invalid='true'],
+.ai-draft-field textarea[aria-invalid='true'] {
   border-color: var(--color-danger);
   box-shadow: 0 0 0 3px var(--color-danger-surface);
+}
+
+.ai-fulfillment-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  font-size: 12.5px;
+  color: var(--color-muted);
+}
+
+.ai-fulfillment-preview {
+  padding: 10px 12px;
+  border: 1px solid #d5e3fc;
+  border-radius: var(--radius-control);
+  background: var(--color-accent-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.ai-fulfillment-preview-grid,
+.ai-order-action-meta {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 12px;
+  margin: 0;
+}
+
+.ai-order-action-meta {
+  padding: 10px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-canvas);
+  font-variant-numeric: tabular-nums;
+}
+
+.ai-fulfillment-preview-grid > div,
+.ai-order-action-meta > div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ai-fulfillment-preview-grid dt,
+.ai-order-action-meta dt {
+  font-size: 11.5px;
+  color: var(--color-muted);
+}
+
+.ai-fulfillment-preview-grid dd,
+.ai-order-action-meta dd {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+
+.ai-fulfillment-preview-grid dd.is-emphasis {
+  color: var(--color-accent-hover);
+  font-weight: 700;
+}
+
+.ai-card-footer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+}
+
+/* Table action group (e.g. seller orders edit + view record) */
+.table-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+@media (max-width: 940px) {
+  .table-actions {
+    justify-content: flex-end;
+  }
 }
 
 .ai-draft-warnings {
@@ -1017,7 +1111,9 @@ body.buyer.has-ai-dock main {
     max-width: 92%;
   }
 
-  .ai-draft-fields {
+  .ai-draft-fields,
+  .ai-fulfillment-preview-grid,
+  .ai-order-action-meta {
     grid-template-columns: minmax(0, 1fr);
   }
 

@@ -20,6 +20,7 @@ import {
   fulfillOrder,
   readOrders,
   startOrderFulfillment,
+  updateOrderFulfillment,
 } from './orders.js';
 import { AiAssistantError, createAiAssistantHandler } from './ai/router.js';
 import { runSellerTool } from './ai/seller-tools.js';
@@ -148,20 +149,29 @@ async function handleRequest(db, request, response, settings) {
   const orderAction =
     /^\/api\/orders\/([a-zA-Z0-9_-]+)\/(accept|start|fulfill|buyer-confirm|confirm)$/.exec(path);
   if (orderAction) {
-    if (request.method !== 'POST') {
+    const [, orderId, action] = orderAction;
+    if (action === 'fulfill') {
+      if (!['POST', 'PUT'].includes(request.method)) {
+        return sendError(response, 405, 'METHOD_NOT_ALLOWED', '此地址只支持 POST 或 PUT。', {
+          Allow: 'POST, PUT',
+        });
+      }
+    } else if (request.method !== 'POST') {
       return sendError(response, 405, 'METHOD_NOT_ALLOWED', '此地址只支持 POST。', {
         Allow: 'POST',
       });
     }
-    const [, orderId, action] = orderAction;
     try {
-      const handler = {
-        accept: acceptOrder,
-        start: startOrderFulfillment,
-        fulfill: fulfillOrder,
-        'buyer-confirm': buyerConfirmOrder,
-        confirm: sellerConfirmOrder,
-      }[action];
+      const handler =
+        action === 'fulfill' && request.method === 'PUT'
+          ? updateOrderFulfillment
+          : {
+              accept: acceptOrder,
+              start: startOrderFulfillment,
+              fulfill: fulfillOrder,
+              'buyer-confirm': buyerConfirmOrder,
+              confirm: sellerConfirmOrder,
+            }[action];
       const result = await handler(db, request, orderId, { readOnly: settings.readOnly });
       return sendJson(response, 200, result);
     } catch (error) {

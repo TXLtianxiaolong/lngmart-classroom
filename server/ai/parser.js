@@ -9,6 +9,18 @@ const RELATIVE_DAY_RE =
 const HOURS_LATER_RE = /(\d{1,2})\s*(?:个)?小时后/;
 
 const SELLER_ORDER_RE = /订单|履约|接单|配送进度|交割/;
+const SELLER_FULFILLMENT_RE =
+  /装卸凭证|装货凭证|卸货凭证|装车凭证|卸车凭证|装货单|卸货单|装车单|卸车单|装车磅单|卸车磅单|过磅单|磅单|装货净重|卸货净重|装车净重|卸车净重|修改凭证|更正凭证|改一下凭证|改凭证|提交凭证|填写凭证|录入凭证|补录凭证|上传凭证|铅封/;
+const SELLER_FULFILLMENT_VERB_RE =
+  /填|提交|录入|补录|起草|生成|修改|更正|改|更新|上传|识别|草稿|核算|重算/;
+const SELLER_QUERY_ONLY_RE = /查询|查看|看一下|看下|看看|有哪些|有几笔|多少笔|列表|状态|进度|情况/;
+const ORDER_REF_RE = /\b(ORD-[A-Z0-9-]+)\b/i;
+const VEHICLE_PLATE_LABELED_RE =
+  /(?:车牌号?|槽车号?|配送车牌)\s*(?:改为|改成|更正为|修改为|为|是|[:：])?\s*([京津沪渝冀豫云辽黑湘皖鲁新苏浙赣鄂桂甘晋蒙陕吉闽贵粤青藏川宁琼][A-HJ-NP-Z][·•\-\s]?[A-HJ-NP-Z0-9]{4,6}[挂学警港澳]?)/i;
+const VEHICLE_PLATE_PLAIN_RE =
+  /([京津沪渝冀豫云辽黑湘皖鲁新苏浙赣鄂桂甘晋蒙陕吉闽贵粤青藏川宁琼][A-HJ-NP-Z][·•-]?(?:[A-HJ-NP-Z0-9]{5,6}[挂学警港澳]?|[A-HJ-NP-Z0-9]{4}[挂学警港澳]))/;
+const SEAL_NO_RE =
+  /(?:铅封号?|封签号?)\s*(?:改为|改成|更正为|修改为|为|是|[:：#])?\s*([A-Za-z0-9][A-Za-z0-9_-]{1,63})/i;
 const SELLER_ROUTE_RE = /线路|运费|配送区域|\broute\b|RTE-/i;
 const SELLER_SOURCE_RE = /货源地|站点档案|有哪些货源|停用货源|启用货源|货源列表|货源档案|SRC-/i;
 const SELLER_QUOTE_QUERY_RE =
@@ -395,10 +407,179 @@ function mapSourceStatus(text) {
   return undefined;
 }
 
-export function detectSellerIntent(prompt, hasAttachment = false) {
+function extractOrderRef(text) {
+  const direct = ORDER_REF_RE.exec(text);
+  if (direct) return direct[1].toUpperCase();
+  const explicitId = /订单(?:号|编号|ID)?\s*[:：#]?\s*(order-[a-z0-9-]+)/i.exec(text);
+  return explicitId ? explicitId[1] : '';
+}
+
+function extractVehiclePlate(text) {
+  const labeled = VEHICLE_PLATE_LABELED_RE.exec(text);
+  if (labeled) return labeled[1].replace(/\s+/g, '').toUpperCase();
+  const plain = VEHICLE_PLATE_PLAIN_RE.exec(text);
+  return plain ? plain[1].replace(/\s+/g, '').toUpperCase() : '';
+}
+
+function extractSealNo(text) {
+  const match = SEAL_NO_RE.exec(text);
+  return match ? match[1].trim() : '';
+}
+
+function extractLabeledTons(text, primaryRe, fallbackRe) {
+  const match = primaryRe.exec(text) ?? fallbackRe.exec(text);
+  if (!match) return undefined;
+  const value = Number(match[1]);
+  return Number.isFinite(value) ? value : undefined;
+}
+
+export function extractFulfillmentDraftArgs(prompt) {
+  const text = typeof prompt === 'string' ? prompt.trim() : '';
+  if (!text) return {};
+
+  const args = {};
+  const orderRef = extractOrderRef(text);
+  if (orderRef) args.orderRef = orderRef;
+
+  const loadedTons = extractLabeledTons(
+    text,
+    /(?:实际)?装(?:货|车)?(?:净重|重量|吨数|了)\s*(?:改为|改成|更正为|调整为|修改为|为|是|[:：])?\s*(\d+(?:\.\d{1,2})?)\s*吨?/,
+    /(?:实际)?装(?:货|车)\s*[:：为是]?\s*(\d+(?:\.\d{1,2})?)\s*吨/,
+  );
+  if (loadedTons !== undefined) args.loadedTons = loadedTons;
+
+  const unloadedTons = extractLabeledTons(
+    text,
+    /(?:实际)?卸(?:货|车)?(?:净重|重量|吨数|了)\s*(?:改为|改成|更正为|调整为|修改为|为|是|[:：])?\s*(\d+(?:\.\d{1,2})?)\s*吨?/,
+    /(?:实际)?卸(?:货|车)\s*[:：为是]?\s*(\d+(?:\.\d{1,2})?)\s*吨/,
+  );
+  if (unloadedTons !== undefined) args.unloadedTons = unloadedTons;
+
+  const loadingVoucherMatch =
+    /(?:装货凭证(?:编号|号)?|装车凭证(?:编号|号)?|装货单(?:编号|号)?|装车单(?:编号|号)?|装车磅单(?:编号|号)?|装货磅单(?:编号|号)?|装磅单(?:编号|号)?)\s*(?:改为|改成|更正为|修改为|为|是|[:：#])?\s*([A-Za-z0-9][A-Za-z0-9_-]{1,63})/i.exec(
+      text,
+    );
+  if (loadingVoucherMatch) args.loadingVoucherNo = loadingVoucherMatch[1].trim();
+
+  const unloadingVoucherMatch =
+    /(?:卸货凭证(?:编号|号)?|卸车凭证(?:编号|号)?|卸货单(?:编号|号)?|卸车单(?:编号|号)?|卸车磅单(?:编号|号)?|卸货磅单(?:编号|号)?|卸磅单(?:编号|号)?)\s*(?:改为|改成|更正为|修改为|为|是|[:：#])?\s*([A-Za-z0-9][A-Za-z0-9_-]{1,63})/i.exec(
+      text,
+    );
+  if (unloadingVoucherMatch) args.unloadingVoucherNo = unloadingVoucherMatch[1].trim();
+
+  const vehiclePlate = extractVehiclePlate(text);
+  if (vehiclePlate) args.vehiclePlate = vehiclePlate;
+
+  const sealNo = extractSealNo(text);
+  if (sealNo) args.sealNo = sealNo;
+
+  const noteMatch =
+    /(?:履约备注|备注说明|备注)\s*(?:改为|改成|更正为|修改为|为|是|[:：])?\s*([^，,。;；\n]{1,200})/.exec(
+      text,
+    );
+  if (noteMatch) {
+    const note = noteMatch[1].trim();
+    if (note) args.fulfillmentNote = note;
+  }
+
+  return args;
+}
+
+export function extractOrderActionArgs(prompt) {
+  const text = typeof prompt === 'string' ? prompt.trim() : '';
+  if (!text) return null;
+
+  const isStartVerb = /(?:开始配送|发车配送|安排发车|确认发车|发车|出车|起运)/.test(text);
+  const isStrongStart =
+    /(?:确认|帮我|请帮我|麻烦|立即|马上|安排)(?:开始配送|发车配送|发车|出车|起运)|开始配送\s*ORD-/i.test(
+      text,
+    );
+  const looksLikeStartQuery =
+    /待发车|未发车|已发车|发车状态|发车情况|配送状态|配送进度/.test(text) ||
+    SELLER_QUERY_ONLY_RE.test(text);
+  if (isStartVerb && (isStrongStart || !looksLikeStartQuery)) {
+    const args = { action: 'start' };
+    const orderRef = extractOrderRef(text);
+    if (orderRef) args.orderRef = orderRef;
+    const vehiclePlate = extractVehiclePlate(text);
+    if (vehiclePlate) args.vehiclePlate = vehiclePlate;
+    const sealNo = extractSealNo(text);
+    if (sealNo) args.sealNo = sealNo;
+    return args;
+  }
+
+  const isAcceptVerb = /(?:确认接单|帮我接单|请接单|立即接单|马上接单|执行接单|接一下|接单)/.test(
+    text,
+  );
+  const isStrongAccept = /(?:确认接单|帮我接单|请帮我接单|麻烦接单|立即接单|马上接单|接一下)/.test(
+    text,
+  );
+  const looksLikeAcceptQuery =
+    /待接单|已接单|未接单|接单状态|接单情况|接单进度|接单记录|接单列表/.test(text) ||
+    SELLER_QUERY_ONLY_RE.test(text);
+
+  if (isAcceptVerb && (isStrongAccept || !looksLikeAcceptQuery)) {
+    const args = { action: 'accept' };
+    const orderRef = extractOrderRef(text);
+    if (orderRef) args.orderRef = orderRef;
+    return args;
+  }
+
+  return null;
+}
+
+function isFulfillmentDraftIntent(text, hasAttachment, currentPage, extracted) {
+  const hasExtractedVoucherData =
+    extracted.loadedTons !== undefined ||
+    extracted.unloadedTons !== undefined ||
+    Boolean(extracted.loadingVoucherNo) ||
+    Boolean(extracted.unloadingVoucherNo);
+  if (hasExtractedVoucherData) return true;
+
+  if (hasAttachment && currentPage === 'seller-orders' && !/报价|出厂价/.test(text)) {
+    return true;
+  }
+
+  const mentionsFulfillment = SELLER_FULFILLMENT_RE.test(text);
+  const hasStartVerb = /(?:开始配送|发车配送|安排发车|确认发车|发车|出车|起运)/.test(text);
+  if (mentionsFulfillment) {
+    if (hasStartVerb && !/凭证|磅单|净重|装货单|卸货单/.test(text)) {
+      return false;
+    }
+    const isPureQuery = SELLER_QUERY_ONLY_RE.test(text) && !SELLER_FULFILLMENT_VERB_RE.test(text);
+    if (!isPureQuery || hasAttachment) return true;
+  }
+
+  if (
+    extracted.orderRef &&
+    SELLER_FULFILLMENT_VERB_RE.test(text) &&
+    (Boolean(extracted.vehiclePlate) ||
+      Boolean(extracted.sealNo) ||
+      Boolean(extracted.fulfillmentNote))
+  ) {
+    if (!hasStartVerb) return true;
+  }
+
+  return false;
+}
+
+export function detectSellerIntent(prompt, hasAttachment = false, currentPage = '') {
   const text = typeof prompt === 'string' ? prompt.trim() : '';
   if (!text && hasAttachment) {
+    if (currentPage === 'seller-orders') {
+      return { tool: 'draft_fulfillment', filters: {} };
+    }
     return { tool: 'draft_quotes', filters: {} };
+  }
+
+  const fulfillmentArgs = extractFulfillmentDraftArgs(text);
+  if (isFulfillmentDraftIntent(text, hasAttachment, currentPage, fulfillmentArgs)) {
+    return { tool: 'draft_fulfillment', filters: fulfillmentArgs };
+  }
+
+  const orderActionArgs = extractOrderActionArgs(text);
+  if (orderActionArgs) {
+    return { tool: 'prepare_order_action', filters: orderActionArgs };
   }
 
   if (SELLER_ORDER_RE.test(text)) {

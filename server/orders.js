@@ -771,8 +771,19 @@ export async function startOrderFulfillment(db, request, orderId, { readOnly = f
   }
 }
 
-export async function fulfillOrder(db, request, orderId, { readOnly = false } = {}) {
-  const identity = requireSellerWritable(db, request, readOnly, '只有卖家身份可以提交装卸凭证。');
+async function writeOrderFulfillment(
+  db,
+  request,
+  orderId,
+  { readOnly = false, mode = 'create' } = {},
+) {
+  const isUpdate = mode === 'update';
+  const identity = requireSellerWritable(
+    db,
+    request,
+    readOnly,
+    isUpdate ? '只有卖家身份可以修改装卸凭证。' : '只有卖家身份可以提交装卸凭证。',
+  );
   const data = await readJsonBody(request);
   checkAllowedFields(data, ALLOWED_FULFILL_FIELDS);
 
@@ -795,6 +806,10 @@ export async function fulfillOrder(db, request, orderId, { readOnly = false } = 
 
   const normalizedOrderId = typeof orderId === 'string' ? orderId.trim() : '';
   const nowIso = new Date().toISOString();
+  const expectedStatus = isUpdate ? 'PENDING_BUYER_CONFIRM' : 'IN_FULFILLMENT';
+  const conflictMessage = isUpdate
+    ? '只有待买家确认状态的订单可以修改装卸凭证。'
+    : '只有履约中状态的订单可以提交装卸凭证。';
 
   db.exec('BEGIN IMMEDIATE');
   try {
@@ -815,8 +830,8 @@ export async function fulfillOrder(db, request, orderId, { readOnly = false } = 
     if (!existing) {
       throw new OrderError(404, 'NOT_FOUND', '订单不存在或当前卖家无权操作。');
     }
-    if (existing.status !== 'IN_FULFILLMENT') {
-      throw new OrderError(409, 'CONFLICT', '只有履约中状态的订单可以提交装卸凭证。');
+    if (existing.status !== expectedStatus) {
+      throw new OrderError(409, 'CONFLICT', conflictMessage);
     }
 
     let settlementTonsHundredths;
@@ -874,6 +889,14 @@ export async function fulfillOrder(db, request, orderId, { readOnly = false } = 
     db.exec('ROLLBACK');
     throw error;
   }
+}
+
+export function fulfillOrder(db, request, orderId, { readOnly = false } = {}) {
+  return writeOrderFulfillment(db, request, orderId, { readOnly, mode: 'create' });
+}
+
+export function updateOrderFulfillment(db, request, orderId, { readOnly = false } = {}) {
+  return writeOrderFulfillment(db, request, orderId, { readOnly, mode: 'update' });
 }
 
 function withConfirmation(db, orderId, apply) {

@@ -1,3 +1,4 @@
+import { showQuotes, showOrders, showDeposits, showLedger } from './delivery.js';
 import { showSourceDetail, showSources } from './features/sources.js';
 import { showRouteDetail, showRoutes } from './features/routes.js';
 import { showOpsAccounts } from './features/ops-accounts.js';
@@ -73,17 +74,17 @@ const pages = {
   'seller-quotes': {
     role: 'seller',
     title: '发布报价',
-    pending: true,
+    render: showQuotes,
   },
   'seller-orders': {
     role: 'seller',
     title: '订单履约',
-    pending: true,
+    render: showOrders,
   },
   'ops-deposits': {
     role: 'ops',
     title: '到账登记',
-    pending: true,
+    render: showDeposits,
   },
   'ops-accounts': {
     role: 'ops',
@@ -94,7 +95,7 @@ const pages = {
   'ops-ledger': {
     role: 'ops',
     title: '资金流水',
-    pending: true,
+    render: showLedger,
   },
 };
 
@@ -129,7 +130,7 @@ function pageLink(key, label, active) {
 function showNavigation() {
   document.getElementById('environment').prepend(icon('book', 18));
   refresh.prepend(icon('refresh', 17));
-  refresh.hidden = !['ops-accounts', 'sources', 'routes'].includes(pageKey);
+  refresh.hidden = Boolean(page.parent);
   document.getElementById('workspace-label').textContent = workspace.label;
   const menu = document.getElementById('workspace-menu');
   const breadcrumbs = document.getElementById('breadcrumbs');
@@ -204,9 +205,9 @@ function setRecordHeading(record) {
   pageHeading.textContent = title;
   breadcrumbTitle.textContent = title;
   document.title = title + ' · ' + workspace.title + ' · LNGMart';
-  pageMeta.hidden = !record && !page.pending;
+  pageMeta.hidden = !record;
   pageMeta.replaceChildren();
-  if (page.pending) pageMeta.append(element('span', '待实现', 'badge'));
+
   if (record) {
     pageMeta.append(
       page.directory === 'routeDirectory' ? routeBadge(record) : locationBadge(record.status),
@@ -222,7 +223,7 @@ function showStatus(kind, message) {
   retry.hidden = kind !== 'error';
 }
 
-async function loadPage() {
+async function loadPage(notice) {
   requestController?.abort();
   const request = new AbortController();
   requestController = request;
@@ -249,7 +250,7 @@ async function loadPage() {
     const record = page.directory
       ? data[page.directory].find(({ id }) => id === requestedId)
       : null;
-    const blocks = page.pending ? [] : await page.render(data, requestOptions, record);
+    const blocks = await page.render(data, requestOptions, record, loadPage);
     if (request.signal.aborted) return;
     setRecordHeading(record);
     const avatar = element('span', page.role === 'seller' ? '销' : '运', 'avatar');
@@ -258,6 +259,11 @@ async function loadPage() {
     identity.title = data.identity.displayName + ' · ' + data.identity.subjectName;
     identity.append(element('span', data.identity.displayName, 'sr-only'));
     identity.hidden = false;
+    if (typeof notice === 'string') {
+      const message = element('p', notice, 'trade-notice');
+      message.setAttribute('role', 'status');
+      content.append(message);
+    }
     content.append(...blocks);
     content.hidden = false;
     statusPanel.hidden = true;

@@ -211,8 +211,10 @@ test('the local server serves the web entry, scripts, and shared theme', async (
   });
 });
 
-test('交易菜单保留原地址，初始版不提供交易页面脚本及业务查询', async () => {
+test('交易菜单保留原地址，使用共享交易脚本且不开放旧的独立地址', async () => {
   await withServer(':memory:', async (origin) => {
+    for (const file of ['/delivery.js', '/buyer/trade.js'])
+      assert.equal((await fetch(origin + file)).status, 200);
     for (const page of ['seller-quotes', 'seller-orders', 'ops-deposits', 'ops-ledger']) {
       const entry = await fetch(origin + '/?page=' + page);
       assert.equal(entry.status, 200, page);

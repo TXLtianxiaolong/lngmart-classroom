@@ -23,7 +23,7 @@ function conflict(message) {
   throw new CatalogError(409, 'CONFLICT', message);
 }
 
-async function readBody(request) {
+export async function readBody(request) {
   if (request.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json') {
     throw new CatalogError(415, 'UNSUPPORTED_MEDIA_TYPE', '请提交 JSON 格式的资料。');
   }

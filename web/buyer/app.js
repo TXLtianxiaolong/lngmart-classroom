@@ -1,3 +1,4 @@
+import { renderTrade, readTrade } from './trade.js';
 import { element, button, showBalance } from '../ui.js';
 import { icon } from '../icons.js';
 import { editorButton } from '../features/catalog-editor.js';
@@ -12,8 +13,8 @@ import {
 import { findAddress, readBuyerProfile } from './profile.js';
 
 const tabs = {
-  quotes: { title: '采购报价', icon: 'tag', pending: true },
-  orders: { title: '我的订单', icon: 'order', pending: true },
+  quotes: { title: '采购报价', icon: 'tag' },
+  orders: { title: '我的订单', icon: 'order' },
   profile: { title: '买家资料', icon: 'person' },
 };
 const params = new URLSearchParams(location.search);
@@ -133,12 +134,17 @@ async function load() {
   const status = element('div', undefined, 'status-panel');
   status.setAttribute('role', 'status');
   status.dataset.kind = 'loading';
-  status.textContent = '正在读取买家资料…';
+  status.textContent = '正在读取' + title.textContent + '…';
   content.replaceChildren(status);
   try {
-    const view = await readBuyerProfile({ signal: request.signal });
+    const [view, trade] = await Promise.all([
+      readBuyerProfile({ signal: request.signal }),
+      active === 'profile' ? null : readTrade(request.signal),
+    ]);
     if (request.signal.aborted) return;
-    if (detail) renderAddress(view, request.signal);
+    if (active !== 'profile')
+      renderTrade({ content, active, view, trade, signal: request.signal, load });
+    else if (detail) renderAddress(view, request.signal);
     else renderProfile(view);
   } catch (error) {
     if (request.signal.aborted) return;
@@ -161,14 +167,10 @@ if (detail) {
   back.append(icon('chevron'));
   back.hidden = false;
 }
-if (tab.pending) {
-  title.after(element('span', '待实现', 'badge'));
-} else {
-  refresh.prepend(icon('refresh', 16));
-  refresh.hidden = false;
-  refresh.addEventListener('click', load);
-  window.addEventListener('pageshow', (event) => {
-    if (event.persisted) load();
-  });
-  load();
-}
+refresh.prepend(icon('refresh', 16));
+refresh.hidden = false;
+refresh.addEventListener('click', load);
+window.addEventListener('pageshow', (event) => {
+  if (event.persisted) load();
+});
+load();

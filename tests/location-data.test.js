@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 
 import { readBootstrap, readSetup } from '../server/bootstrap.js';
 import { classroomSchemaVersion, openClassroomDatabase } from '../server/database.js';
@@ -11,9 +11,14 @@ import { classroomSchemaVersion, openClassroomDatabase } from '../server/databas
 const buyerView = (db) => readBootstrap(db, 'Bearer classroom-buyer');
 const sellerView = (db) => readBootstrap(db, 'Bearer classroom-seller');
 
-function openV1(t) {
+// Windows requires SQLite handles to close before their directories are removed.
+const temporaryDirectories = [];
+after(() => {
+  for (const directory of temporaryDirectories) rmSync(directory, { force: true, recursive: true });
+});
+function openV1() {
   const directory = mkdtempSync(join(tmpdir(), 'lngmart-v1-'));
-  t.after(() => rmSync(directory, { force: true, recursive: true }));
+  temporaryDirectories.push(directory);
   const path = join(directory, 'classroom.sqlite');
   const db = new DatabaseSync(path);
   db.exec(readFileSync(new URL('../server/schema.sql', import.meta.url), 'utf8'));

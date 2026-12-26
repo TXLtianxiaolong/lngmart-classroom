@@ -4,7 +4,8 @@ import { createServer } from 'node:http';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { CatalogError, setupSeller, writeCatalog } from './catalog.js';
+import { CatalogError, readBody, setupSeller, writeCatalog } from './catalog.js';
+import { trade, readTrade } from './trade.js';
 import { findIdentity, readBootstrap, readSetup } from './bootstrap.js';
 import { openClassroomDatabase } from './database.js';
 import { createGeocoder } from './geocode.js';
@@ -45,6 +46,9 @@ const staticFiles = new Map([
     'app.js',
     'setup.js',
     'buyer/app.js',
+    'buyer/trade.js',
+    'buyer/quote-expiry.js',
+    'delivery.js',
     'buyer/profile.js',
     'icons.js',
     'ui.js',
@@ -71,8 +75,41 @@ function sendError(response, status, code, message, headers) {
   sendJson(response, status, { error: { code, message } }, headers);
 }
 
+function commitTrade(db, identity, body) {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const result = trade(db, identity, body);
+    db.exec('COMMIT');
+    return result;
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
+}
+
+async function handleTrade(db, request, response, settings) {
+  const identity = findIdentity(db, request.headers.authorization);
+  if (!identity) return sendError(response, 401, 'UNAUTHORIZED', '请选择有效的课堂身份。');
+  if (request.method === 'GET') return sendJson(response, 200, readTrade(db, identity));
+  if (request.method !== 'POST')
+    return sendError(response, 405, 'METHOD_NOT_ALLOWED', '仅支持查询与提交。', {
+      Allow: 'GET, POST',
+    });
+  if (settings.readOnly) return sendError(response, 403, 'READ_ONLY', '当前实例仅供查看。');
+  try {
+    const body = await readBody(request);
+    if (!body || typeof body.action !== 'string')
+      return sendError(response, 400, 'INVALID_INPUT', '请指定交易操作。');
+    return sendJson(response, 200, commitTrade(db, identity, body));
+  } catch (error) {
+    if (!(error.status >= 400 && error.status < 500 && error.code)) throw error;
+    return sendError(response, error.status, error.code, error.message);
+  }
+}
+
 async function handleRequest(db, request, response, settings) {
   const path = request.url?.split('?', 1)[0];
+  if (path === '/api/trade') return handleTrade(db, request, response, settings);
   const catalog = /^\/api\/(delivery-addresses|source-sites|routes)(?:\/([a-zA-Z0-9_-]+))?$/.exec(
     path,
   );

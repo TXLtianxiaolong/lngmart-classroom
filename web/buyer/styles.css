@@ -326,3 +326,106 @@
     grid-template-columns: 102px minmax(0, 1fr);
   }
 }
+.trade-layout,
+.trade-stack,
+.trade-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  min-width: 0;
+  align-items: start;
+}
+.trade-layout {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.trade-card {
+  padding: var(--space-5);
+  gap: var(--space-3);
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.trade-card h2,
+.trade-heading {
+  font-weight: 650;
+  font-size: 18px;
+}
+.trade-heading,
+.trade-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.trade-line,
+.trade-card p {
+  color: var(--color-muted);
+  font-size: 14px;
+}
+.trade-line span {
+  flex: none;
+}
+.trade-line strong {
+  color: var(--color-text);
+  font-weight: 500;
+  text-align: right;
+  white-space: pre-wrap;
+}
+.trade-line .trade-value {
+  color: var(--color-accent);
+  font-weight: 700;
+  font-size: 20px;
+}
+.trade-station {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-5);
+  align-items: center;
+}
+.trade-quote {
+  cursor: pointer;
+}
+.trade-quote .trade-heading {
+  justify-content: flex-start;
+}
+.trade-quote input {
+  flex: none;
+  width: 18px;
+  min-height: 18px;
+  margin: 0;
+  accent-color: var(--color-accent);
+}
+.trade-quote:has(:checked) {
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 2px var(--color-accent-soft);
+}
+.trade-card button,
+.trade-record summary {
+  min-height: 44px;
+}
+.trade-record {
+  border-top: 1px solid var(--color-border);
+}
+.trade-record summary {
+  color: var(--color-accent);
+  font-weight: 600;
+  cursor: pointer;
+  padding-block: var(--space-3);
+}
+.trade-record .trade-line {
+  padding-block: var(--space-1);
+}
+.trade-card .trade-feedback {
+  color: var(--color-danger);
+}
+.trade-feedback:empty {
+  display: none;
+}
+@media (max-width: 940px) {
+  .trade-layout,
+  .trade-station {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .trade-card {
+    padding: var(--space-4);
+    gap: var(--space-2);
+  }
+}

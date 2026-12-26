@@ -4,9 +4,10 @@ import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 
 import { addLocationDirectories } from './migrations/002-location-directories.js';
+import { initTrade } from './trade.js';
 
 const defaultDbPath = fileURLToPath(new URL('../data/classroom.sqlite', import.meta.url));
-export const classroomSchemaVersion = 3;
+export const classroomSchemaVersion = 4;
 
 function insertFoundationSeed(db, { buyer, seller, ops, identities, contract, account }) {
   db.prepare('INSERT INTO buyers (id, name, status) VALUES (?, ?, ?)').run(
@@ -43,10 +44,59 @@ function insertFoundationSeed(db, { buyer, seller, ops, identities, contract, ac
   ).run(account.id, account.buyerId, account.status, account.totalFen, account.reservedFen);
 }
 
+// An older classroom database may contain a partial classroom trade schema.
+// SQLite's IF NOT EXISTS does not validate an existing table, constraint or index.
+function sqlTokens(sql) {
+  // Treat incidental formatting as equivalent without changing quoted SQL literals.
+  return JSON.stringify(
+    (sql.match(/'(?:''|[^'])*'|\w+|[^\s]/gu) ?? []).map((token) =>
+      token.startsWith("'") ? token : token.toLowerCase(),
+    ),
+  );
+}
+
+function addTradeSchema(db) {
+  const old = new Map(
+    db
+      .prepare(
+        "SELECT lower(name) AS name, sql FROM sqlite_schema WHERE lower(name) GLOB 'trade_*'",
+      )
+      .all()
+      .map(({ name, sql }) => [name, sql]),
+  );
+  initTrade(db);
+  if (!old.size) return;
+
+  // Reuse the exact schema supplied by the migration, including unique indexes and checks.
+  const reference = new DatabaseSync(':memory:');
+  try {
+    initTrade(reference);
+    const objects = reference
+      .prepare("SELECT type, name, sql FROM sqlite_schema WHERE name GLOB 'trade_*'")
+      .all();
+    for (const { type, name, sql } of objects) {
+      if (!old.has(name)) continue;
+      if (sqlTokens(old.get(name)) !== sqlTokens(sql)) {
+        throw new Error(`交易迁移冲突：${name} 与当前结构不兼容，已保留原数据。`);
+      }
+      if (
+        type === 'table' &&
+        db.prepare('SELECT 1 FROM pragma_foreign_key_check(?) LIMIT 1').get(name)
+      ) {
+        throw new Error(`交易迁移冲突：${name} 存在缺失的关联记录，已保留原数据。`);
+      }
+    }
+  } finally {
+    reference.close();
+  }
+}
+
 function initializeDatabase(db) {
   db.exec('BEGIN IMMEDIATE');
   try {
     const { user_version: version } = db.prepare('PRAGMA user_version').get();
+    if (version > classroomSchemaVersion)
+      throw new Error('数据库版本高于当前应用支持的版本，未做更改。');
     if (version < classroomSchemaVersion) {
       const seed = JSON.parse(readFileSync(new URL('./seed.json', import.meta.url), 'utf8'));
       if (version === 0) {
@@ -71,6 +121,7 @@ function initializeDatabase(db) {
         `,
         ).run(settlementBasis, id, buyerId, sellerId);
       }
+      if (version < 4) addTradeSchema(db);
       db.exec(`PRAGMA user_version = ${classroomSchemaVersion}`);
     }
     db.exec('COMMIT');

@@ -127,7 +127,6 @@ test('known endpoints enforce the read-only contract and hide local data files',
       '/miniapp/pages/order-detail/index.wxml',
       '/assets/seed.json',
       '/node_modules/leaflet/package.json',
-      '/api/orders',
     ]) {
       const unknown = await fetch(origin + path);
       assert.equal(unknown.status, 404, path);
@@ -211,41 +210,25 @@ test('the local server serves the web entry, scripts, and shared theme', async (
   });
 });
 
-test('交易菜单保留原地址，初始版不提供交易页面脚本及业务查询', async () => {
+test('交易菜单保留原地址，交易页面脚本与业务查询就绪', async () => {
   await withServer(':memory:', async (origin) => {
     for (const page of ['seller-quotes', 'seller-orders', 'ops-deposits', 'ops-ledger']) {
       const entry = await fetch(origin + '/?page=' + page);
       assert.equal(entry.status, 200, page);
       assert.match(await entry.text(), /id="workspace-menu"/);
       const feature = await fetch(origin + '/features/' + page + '.js');
-      assert.equal(feature.status, 404, page);
-    }
-    for (const [role, path] of [
-      ['seller', '/api/quotes'],
-      ['buyer', '/api/quotes?deliveryAddressId=address-01'],
-      ['seller', '/api/orders'],
-      ['buyer', '/api/orders'],
-      ['ops', '/api/ledger'],
-    ]) {
-      const response = await fetch(origin + path, {
-        headers: { Authorization: `Bearer classroom-${role}` },
-      });
-      assert.equal(response.status, 404, path);
+      assert.equal(feature.status, 200, page);
+      assert.match(feature.headers.get('content-type'), /text\/javascript/);
     }
   });
 });
 
-test('classroom trade pages do not expose transaction writes', async () => {
+test('未知订单子路径仍 404，初始账户零余额', async () => {
   await withServer(':memory:', async (origin) => {
     const writeEndpoints = [
-      ['seller', '/api/quotes'],
-      ['ops', '/api/deposits'],
-      ['buyer', '/api/orders'],
       ['seller', '/api/orders/classroom-order/confirm'],
       ['seller', '/api/orders/classroom-order/fulfill'],
       ['buyer', '/api/orders/classroom-order/buyer-confirm'],
-      ['buyer', '/api/orders/classroom-order/cancel'],
-      ['seller', '/api/orders/classroom-order/accept'],
       ['seller', '/api/orders/classroom-order/start'],
     ];
 

@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 
 import { readBootstrap, readSetup } from '../server/bootstrap.js';
 import { classroomSchemaVersion, openClassroomDatabase } from '../server/database.js';
@@ -11,9 +11,17 @@ import { classroomSchemaVersion, openClassroomDatabase } from '../server/databas
 const buyerView = (db) => readBootstrap(db, 'Bearer classroom-buyer');
 const sellerView = (db) => readBootstrap(db, 'Bearer classroom-seller');
 
-function openV1(t) {
+const tempDirectories = [];
+// Windows keeps SQLite files locked until close; remove temp dirs after all test hooks ran.
+after(() => {
+  for (const directory of tempDirectories) {
+    rmSync(directory, { force: true, recursive: true, maxRetries: 10, retryDelay: 100 });
+  }
+});
+
+function openV1() {
   const directory = mkdtempSync(join(tmpdir(), 'lngmart-v1-'));
-  t.after(() => rmSync(directory, { force: true, recursive: true }));
+  tempDirectories.push(directory);
   const path = join(directory, 'classroom.sqlite');
   const db = new DatabaseSync(path);
   db.exec(readFileSync(new URL('../server/schema.sql', import.meta.url), 'utf8'));
@@ -36,8 +44,8 @@ function getCanonicalRoute(db) {
   return readSetup(db, 'seller-01').routes.find((route) => route.id === 'route-01');
 }
 
-function openV2(t) {
-  const fixture = openV1(t);
+function openV2() {
+  const fixture = openV1();
   fixture.db.exec(
     readFileSync(
       new URL('../server/migrations/002-location-directories.sql', import.meta.url),
@@ -49,7 +57,7 @@ function openV2(t) {
 }
 
 test('v2 升级只为预置合同补充按装结算，重启保留已明确的其他约定', (t) => {
-  const { db: old, path } = openV2(t);
+  const { db: old, path } = openV2();
   old.exec(`
     UPDATE contracts SET expires_at='2099-01-23', status='SUSPENDED';
     INSERT INTO buyers VALUES ('buyer-b','其他买家','APPROVED');
@@ -86,7 +94,7 @@ test('v2 升级只为预置合同补充按装结算，重启保留已明确的�
 });
 
 test('合同迁移中断时新增列、版本和原数据一起回滚', (t) => {
-  const { db: old, path } = openV2(t);
+  const { db: old, path } = openV2();
   old.exec(
     "CREATE TRIGGER block_change BEFORE UPDATE ON contracts BEGIN SELECT RAISE(ABORT,'blocked'); END;",
   );
@@ -171,7 +179,7 @@ test('新课堂库提供真实目录和资格数组，主线路金额与两端�
 });
 
 test('升级旧课堂库时保留账户和 01 标识，重启不会重复写入', (t) => {
-  const { db: old, path } = openV1(t);
+  const { db: old, path } = openV1();
   old.close();
 
   const upgraded = openClassroomDatabase(path);
@@ -190,7 +198,7 @@ test('升级旧课堂库时保留账户和 01 标识，重启不会重复写入'
 });
 
 test('改过的旧行保留原值和空定位，示例路线不会链接到自有记录', (t) => {
-  const { db: old, path } = openV1(t);
+  const { db: old, path } = openV1();
   old.exec(`
     UPDATE source_sites SET address = '学员填写的装车地址' WHERE id = 'source-01';
     UPDATE delivery_addresses SET address = '学员填写的卸车地址' WHERE id = 'address-01';
@@ -289,7 +297,7 @@ test('目录只读取有权查看的地点，停用源点不会出现在可选�
 });
 
 test('数据库扩展冲突时会回滚全部迁移步骤和版本记录', (t) => {
-  const { db: old, path } = openV1(t);
+  const { db: old, path } = openV1();
   old.exec("ALTER TABLE routes ADD COLUMN code TEXT DEFAULT 'student-code'");
   old.close();
 

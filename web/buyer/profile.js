@@ -116,6 +116,25 @@ export function toBuyerView(payload) {
       reserved: formatYuan(account.reservedFen),
       available: formatYuan(account.availableFen),
     },
+    accountFen: account && {
+      totalFen: account.totalFen,
+      reservedFen: account.reservedFen,
+      availableFen: account.availableFen,
+    },
+    truckCapacityKg: Number.isSafeInteger(scenario.truckCapacityKg)
+      ? scenario.truckCapacityKg
+      : null,
+    frozenOrders: (Array.isArray(payload.frozenOrders) ? payload.frozenOrders : [])
+      .filter(
+        (row) =>
+          row &&
+          hasText(row.id) &&
+          hasText(row.orderNo) &&
+          hasText(row.status) &&
+          Number.isSafeInteger(row.frozenFen) &&
+          row.frozenFen >= 0,
+      )
+      .map(({ id, orderNo, status, frozenFen }) => ({ id, orderNo, status, frozenFen })),
     deliveryAddresses: deliveryAddresses
       .filter(
         (place) =>

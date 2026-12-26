@@ -1,4 +1,5 @@
 {
+  "scenario": { "truckCapacityKg": 22000 },
   "buyer": { "id": "buyer-01", "name": "课堂买家 A", "status": "APPROVED" },
   "seller": { "id": "seller-01", "name": "课堂卖家 A" },
   "ops": { "id": "ops-01", "name": "课堂运营" },
@@ -31,6 +32,7 @@
     "sellerId": "seller-01",
     "status": "ACTIVE",
     "settlementBasis": "LOADED_WEIGHT",
+    "toleranceBp": 30,
     "expiresAt": "2099-12-31"
   },
   "account": {

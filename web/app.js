@@ -1,6 +1,10 @@
 import { showSourceDetail, showSources } from './features/sources.js';
 import { showRouteDetail, showRoutes } from './features/routes.js';
+import { showSellerQuotes } from './features/seller-quotes.js';
+import { showSellerOrders } from './features/seller-orders.js';
 import { showOpsAccounts } from './features/ops-accounts.js';
+import { showOpsDeposits } from './features/ops-deposits.js';
+import { showOpsLedger } from './features/ops-ledger.js';
 import {
   directoryLink,
   locationBadge,
@@ -73,28 +77,32 @@ const pages = {
   'seller-quotes': {
     role: 'seller',
     title: '发布报价',
-    pending: true,
+    summary: '发布与管理报价：可供量、有效期、送达时效与提货方式；调价用作废并重发。',
+    render: showSellerQuotes,
   },
   'seller-orders': {
     role: 'seller',
     title: '订单履约',
-    pending: true,
+    summary: '接单承诺、派车报备、装货举证、提交结算量与最终确认；争议补证在此办理。',
+    render: showSellerOrders,
   },
   'ops-deposits': {
     role: 'ops',
     title: '到账登记',
-    pending: true,
+    summary: '核对回单登记到账（金额元展示/分传输）；疑似重复警示确认、错账冲正与按单号查回。',
+    render: showOpsDeposits,
   },
   'ops-accounts': {
     role: 'ops',
     title: '企业账户',
-    summary: '查询买家准入、购销合同和账户余额。',
+    summary: '账户三值（总余额/冻结/可用）、停用恢复（理由留痕）与对账校验（I1/I2/I3 差额标红）。',
     render: showOpsAccounts,
   },
   'ops-ledger': {
     role: 'ops',
     title: '资金流水',
-    pending: true,
+    summary: '五类型流水查询与 CSV 导出；争议终局裁决工作台与停滞订单处置在此办理。',
+    render: showOpsLedger,
   },
 };
 
@@ -129,7 +137,15 @@ function pageLink(key, label, active) {
 function showNavigation() {
   document.getElementById('environment').prepend(icon('book', 18));
   refresh.prepend(icon('refresh', 17));
-  refresh.hidden = !['ops-accounts', 'sources', 'routes'].includes(pageKey);
+  refresh.hidden = ![
+    'ops-deposits',
+    'ops-accounts',
+    'ops-ledger',
+    'sources',
+    'routes',
+    'seller-quotes',
+    'seller-orders',
+  ].includes(pageKey);
   document.getElementById('workspace-label').textContent = workspace.label;
   const menu = document.getElementById('workspace-menu');
   const breadcrumbs = document.getElementById('breadcrumbs');

@@ -23,7 +23,7 @@ function conflict(message) {
   throw new CatalogError(409, 'CONFLICT', message);
 }
 
-async function readBody(request) {
+export async function readBody(request) {
   if (request.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json') {
     throw new CatalogError(415, 'UNSUPPORTED_MEDIA_TYPE', '请提交 JSON 格式的资料。');
   }
@@ -41,7 +41,7 @@ async function readBody(request) {
   }
 }
 
-function fields(data, allowed) {
+export function fields(data, allowed) {
   if (
     !data ||
     typeof data !== 'object' ||
@@ -51,7 +51,7 @@ function fields(data, allowed) {
     invalid('提交的资料字段不正确。');
 }
 
-function text(value, label, limit = 60) {
+export function text(value, label, limit = 60) {
   if (
     typeof value !== 'string' ||
     !value.trim() ||

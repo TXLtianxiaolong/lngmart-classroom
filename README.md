@@ -25,6 +25,8 @@ pnpm dev
 
 ## 开始开发
 
+运行 `pnpm check` 做常规检查，安装 Chrome 后用 `pnpm test:e2e` 验证三方交易。运行 `pnpm coverage` 复测两组测试和覆盖率。详见[交易回归测试报告](docs/trade-test-report.md)。
+
 打开仓库根目录，让 AI 先读 [AGENTS.md](AGENTS.md) 和[学生任务卡](docs/student-tasks/README.md)。页面、源码和测试入口见[开发指引](engineering/development-standards.md#按任务查找开发入口)。
 
 ---

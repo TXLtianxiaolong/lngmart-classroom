@@ -1194,3 +1194,57 @@ input:disabled {
     padding-inline: 10px;
   }
 }
+
+.quote-form,
+.quote-card,
+.quote-list {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.quote-form,
+.quote-card {
+  padding: var(--space-4);
+  overflow-wrap: anywhere;
+}
+.quote-form {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  align-items: end;
+}
+.quote-form .form-field {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  font-weight: 600;
+}
+.quote-form :is(input, select) {
+  width: 100%;
+  min-width: 0;
+  height: 44px;
+  padding: 0 10px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-weight: 400;
+}
+.quote-form button {
+  height: 44px;
+}
+.quote-form [role='status'] {
+  grid-column: 1/-1;
+}
+.quote-form [role='status']:empty {
+  display: none;
+}
+.quote-list {
+  margin-top: var(--space-4);
+}
+.quote-card strong {
+  color: var(--color-accent);
+  font-size: 1.25rem;
+}
+.quote-card small {
+  color: var(--color-muted);
+}

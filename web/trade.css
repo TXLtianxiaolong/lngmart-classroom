@@ -1,0 +1,118 @@
+.trade-block,
+.trade-notice:not(:empty),
+.trade-list {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.trade-block,
+.trade-notice:not(:empty) {
+  padding: var(--space-4);
+}
+.trade-notice:not(:empty) {
+  background: var(--color-accent-soft);
+  border-radius: var(--radius-control);
+}
+.trade-notice:empty {
+  display: none;
+}
+.trade-block h2 {
+  font-size: 1.08rem;
+}
+.trade-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 195px), 1fr));
+  gap: var(--space-3);
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.trade-facts dt,
+.trade-block small {
+  color: var(--color-muted);
+  font-size: 0.85rem;
+}
+.trade-facts dd {
+  margin: var(--space-1) 0 0;
+  font-weight: 600;
+}
+.trade-block .quote-form {
+  padding: 0;
+}
+.trade-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+.trade-block :is(button, a),
+.trade-notice button {
+  justify-self: start;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+}
+.trade-block details {
+  border-top: 1px solid var(--color-border);
+  padding-top: var(--space-3);
+}
+.trade-block summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--color-accent);
+  padding-block: var(--space-2);
+}
+.trade-block input[type='file'] {
+  padding: 8px;
+}
+.trade-block img {
+  max-width: 100%;
+  height: auto;
+}
+.trade-block .trade-price {
+  font-size: 1.2rem;
+  color: var(--color-accent);
+}
+.trade-block .warning {
+  color: var(--color-danger);
+}
+@media (max-width: 540px) {
+  .trade-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.trade-block h3 {
+  margin-block: var(--space-3) var(--space-2);
+}
+.trade-block summary + p {
+  margin-block: var(--space-2) var(--space-4);
+}
+
+.trade-error {
+  width: min(400px, calc(100% - 32px));
+  padding: var(--space-5);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  color: var(--color-text);
+  margin: auto;
+  box-shadow: 0 18px 60px #13213a33;
+  overflow-wrap: anywhere;
+}
+.trade-error::backdrop {
+  background: rgb(19 33 58 / 44%);
+}
+.trade-error h2 {
+  margin: 0;
+  font-size: 1.125rem;
+}
+.trade-error p {
+  line-height: 1.65;
+  margin: var(--space-3) 0 var(--space-5);
+}
+.trade-error button {
+  display: block;
+  margin-left: auto;
+  min-height: 44px;
+}

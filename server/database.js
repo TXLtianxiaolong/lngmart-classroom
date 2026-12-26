@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { addLocationDirectories } from './migrations/002-location-directories.js';
 
 const defaultDbPath = fileURLToPath(new URL('../data/classroom.sqlite', import.meta.url));
-export const classroomSchemaVersion = 3;
+export const classroomSchemaVersion = 8;
 
 function insertFoundationSeed(db, { buyer, seller, ops, identities, contract, account }) {
   db.prepare('INSERT INTO buyers (id, name, status) VALUES (?, ?, ?)').run(
@@ -71,6 +71,16 @@ function initializeDatabase(db) {
         `,
         ).run(settlementBasis, id, buyerId, sellerId);
       }
+      if (version < 4)
+        db.exec(readFileSync(new URL('./migrations/004-quotes.sql', import.meta.url), 'utf8'));
+      if (version < 5)
+        db.exec(readFileSync(new URL('./migrations/005-funds.sql', import.meta.url), 'utf8'));
+      if (version < 6)
+        db.exec(readFileSync(new URL('./migrations/006-orders.sql', import.meta.url), 'utf8'));
+      if (version < 7)
+        db.exec(readFileSync(new URL('./migrations/007-delivery.sql', import.meta.url), 'utf8'));
+      if (version < 8)
+        db.exec(readFileSync(new URL('./migrations/008-closure.sql', import.meta.url), 'utf8'));
       db.exec(`PRAGMA user_version = ${classroomSchemaVersion}`);
     }
     db.exec('COMMIT');

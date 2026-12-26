@@ -62,12 +62,12 @@ export function findIdentity(db, authorization = '') {
 }
 
 // 合同到期日按北京时间包含当天。一次目录读取只取一次日期，避免午夜跨日。
-function beijingDay() {
+export function beijingDay() {
   return new Date(Date.now() + 8 * 60 * 60 * 1000).toISOString().slice(0, 10);
 }
 
 // 保留原始状态和日期，仅在查询中计算当前状态。日期需能还原为同一个日历日。
-const currentContracts = `
+export const currentContracts = `
   SELECT id, buyer_id, seller_id, expires_at, settlement_basis,
          CASE
            WHEN status <> 'ACTIVE' THEN status

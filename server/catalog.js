@@ -23,7 +23,7 @@ function conflict(message) {
   throw new CatalogError(409, 'CONFLICT', message);
 }
 
-async function readBody(request) {
+export async function readBody(request, limit = 16384) {
   if (request.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json') {
     throw new CatalogError(415, 'UNSUPPORTED_MEDIA_TYPE', '请提交 JSON 格式的资料。');
   }
@@ -31,7 +31,7 @@ async function readBody(request) {
   const chunks = [];
   for await (const part of request) {
     size += part.length;
-    if (size > 16384) throw new CatalogError(413, 'TOO_LARGE', '提交的资料过长。');
+    if (size > limit) throw new CatalogError(413, 'TOO_LARGE', '提交的资料过长。');
     chunks.push(part);
   }
   try {
@@ -41,7 +41,7 @@ async function readBody(request) {
   }
 }
 
-function fields(data, allowed) {
+export function fields(data, allowed) {
   if (
     !data ||
     typeof data !== 'object' ||

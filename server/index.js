@@ -7,11 +7,14 @@ import { fileURLToPath } from 'node:url';
 import { CatalogError, setupSeller, writeCatalog } from './catalog.js';
 import { findIdentity, readBootstrap, readSetup } from './bootstrap.js';
 import { openClassroomDatabase } from './database.js';
+import { handleTrade, tradeRoute } from './trade.js';
+import { handleQuotes } from './quotes.js';
 import { createGeocoder } from './geocode.js';
 
 const index = { file: 'index.html', type: 'text/html; charset=utf-8' };
 const buyerIndex = { file: 'buyer/index.html', type: 'text/html; charset=utf-8' };
 const staticFiles = new Map([
+  ['/trade.css', { file: 'trade.css', type: 'text/css; charset=utf-8' }],
   ['/setup', { file: 'setup.html', type: index.type }],
   ['/setup/', { file: 'setup.html', type: index.type }],
   ['/catalog.css', { file: 'catalog.css', type: 'text/css; charset=utf-8' }],
@@ -42,6 +45,8 @@ const staticFiles = new Map([
     },
   ],
   ...[
+    'features/trade.js',
+    'buyer/trade.js',
     'app.js',
     'setup.js',
     'buyer/app.js',
@@ -52,6 +57,7 @@ const staticFiles = new Map([
     'features/catalog-editor.js',
     'features/location-picker.js',
     'features/location-display.js',
+    'features/quotes.js',
     'features/sources.js',
     'features/routes.js',
     'features/ops-accounts.js',
@@ -90,6 +96,42 @@ async function handleRequest(db, request, response, settings) {
     if (request.method !== 'GET')
       return sendError(response, 405, 'METHOD_NOT_ALLOWED', '此地址只支持 GET。', { Allow: 'GET' });
     return sendJson(response, 200, readSetup(db, setupSeller));
+  }
+  const trade = tradeRoute.exec(path);
+  if (trade) {
+    try {
+      const result = await handleTrade(db, request, settings.readOnly, trade);
+      if (result.image) {
+        response.writeHead(200, {
+          'Content-Type': result.mime,
+          'Cache-Control': 'no-store',
+          'X-Content-Type-Options': 'nosniff',
+        });
+        return response.end(result.image);
+      }
+      return sendJson(response, 200, result);
+    } catch (error) {
+      if (!(error instanceof CatalogError)) throw error;
+      return sendJson(response, error.status, {
+        error: { code: error.code, message: error.message, ...error.details },
+      });
+    }
+  }
+  if (path === '/api/quotes') {
+    if (!['GET', 'POST'].includes(request.method))
+      return sendError(response, 405, 'METHOD_NOT_ALLOWED', '此地址只支持 GET 和 POST。', {
+        Allow: 'GET, POST',
+      });
+    try {
+      return sendJson(
+        response,
+        request.method === 'GET' ? 200 : 201,
+        await handleQuotes(db, request, settings.readOnly),
+      );
+    } catch (error) {
+      if (!(error instanceof CatalogError)) throw error;
+      return sendError(response, error.status, error.code, error.message);
+    }
   }
   if (catalog) {
     const [, resource, id] = catalog;

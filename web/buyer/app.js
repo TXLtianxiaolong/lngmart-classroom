@@ -1,3 +1,5 @@
+import { showOrders } from '../features/trade.js';
+import { buyerQuotes } from '../features/quotes.js';
 import { element, button, showBalance } from '../ui.js';
 import { icon } from '../icons.js';
 import { editorButton } from '../features/catalog-editor.js';
@@ -12,8 +14,8 @@ import {
 import { findAddress, readBuyerProfile } from './profile.js';
 
 const tabs = {
-  quotes: { title: '采购报价', icon: 'tag', pending: true },
-  orders: { title: '我的订单', icon: 'order', pending: true },
+  quotes: { title: '采购报价', icon: 'tag' },
+  orders: { title: '我的订单', icon: 'order' },
   profile: { title: '买家资料', icon: 'person' },
 };
 const params = new URLSearchParams(location.search);
@@ -138,7 +140,14 @@ async function load() {
   try {
     const view = await readBuyerProfile({ signal: request.signal });
     if (request.signal.aborted) return;
-    if (detail) renderAddress(view, request.signal);
+    if (active === 'quotes') await buyerQuotes(content, view, request.signal, load);
+    else if (active === 'orders') {
+      const blocks = await showOrders(view, {
+        signal: request.signal,
+        headers: { Authorization: 'Bearer classroom-buyer' },
+      });
+      if (!request.signal.aborted) content.replaceChildren(...blocks);
+    } else if (detail) renderAddress(view, request.signal);
     else renderProfile(view);
   } catch (error) {
     if (request.signal.aborted) return;
@@ -161,14 +170,11 @@ if (detail) {
   back.append(icon('chevron'));
   back.hidden = false;
 }
-if (tab.pending) {
-  title.after(element('span', '待实现', 'badge'));
-} else {
-  refresh.prepend(icon('refresh', 16));
-  refresh.hidden = false;
-  refresh.addEventListener('click', load);
-  window.addEventListener('pageshow', (event) => {
-    if (event.persisted) load();
-  });
-  load();
-}
+
+refresh.prepend(icon('refresh', 16));
+refresh.hidden = false;
+refresh.addEventListener('click', load);
+window.addEventListener('pageshow', (event) => {
+  if (event.persisted) load();
+});
+load();

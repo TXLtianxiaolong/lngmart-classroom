@@ -98,6 +98,7 @@ export function toBuyerView(payload) {
   return {
     catalogWritable: payload.catalogWritable === true,
     displayName: identity.displayName,
+    buyerId: buyer.id,
     buyerName: buyer.name,
     buyerStatus: statusLabel(buyer.status),
     buyerApproved: buyer.status === 'APPROVED',

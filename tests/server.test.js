@@ -211,14 +211,14 @@ test('the local server serves the web entry, scripts, and shared theme', async (
   });
 });
 
-test('交易菜单保留原地址，初始版不提供交易页面脚本及业务查询', async () => {
+test('交易菜单沿用原地址，共用交易模块，未注册的旧地址返回 404', async () => {
   await withServer(':memory:', async (origin) => {
     for (const page of ['seller-quotes', 'seller-orders', 'ops-deposits', 'ops-ledger']) {
       const entry = await fetch(origin + '/?page=' + page);
       assert.equal(entry.status, 200, page);
       assert.match(await entry.text(), /id="workspace-menu"/);
-      const feature = await fetch(origin + '/features/' + page + '.js');
-      assert.equal(feature.status, 404, page);
+      const feature = await fetch(origin + '/trade.js');
+      assert.equal(feature.status, 200, page);
     }
     for (const [role, path] of [
       ['seller', '/api/quotes'],
@@ -235,7 +235,7 @@ test('交易菜单保留原地址，初始版不提供交易页面脚本及业�
   });
 });
 
-test('classroom trade pages do not expose transaction writes', async () => {
+test('未注册的旧交易写入地址不改变余额', async () => {
   await withServer(':memory:', async (origin) => {
     const writeEndpoints = [
       ['seller', '/api/quotes'],

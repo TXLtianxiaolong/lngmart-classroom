@@ -2,7 +2,17 @@ import js from '@eslint/js';
 import globals from 'globals';
 
 export default [
-  { ignores: ['data/**', 'output/**', 'coverage/**', '.agents/**', '.claude/**', '.cursor/**'] },
+  {
+    ignores: [
+      '.pnpm-store/**',
+      'data/**',
+      'output/**',
+      'coverage/**',
+      '.agents/**',
+      '.claude/**',
+      '.cursor/**',
+    ],
+  },
   js.configs.recommended,
   {
     files: ['server/**/*.js', 'scripts/**/*.js', 'tests/**/*.js'],

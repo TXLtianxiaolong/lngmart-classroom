@@ -40,6 +40,7 @@ const workspaces = {
   },
 };
 
+import { tradePage } from './trade.js';
 const pages = {
   sources: {
     role: 'seller',
@@ -73,17 +74,17 @@ const pages = {
   'seller-quotes': {
     role: 'seller',
     title: '发布报价',
-    pending: true,
+    render: (data, options) => tradePage('quotes', data.identity.role, options),
   },
   'seller-orders': {
     role: 'seller',
     title: '订单履约',
-    pending: true,
+    render: (data, options) => tradePage('orders', data.identity.role, options),
   },
   'ops-deposits': {
     role: 'ops',
     title: '到账登记',
-    pending: true,
+    render: (data, options) => tradePage('deposits', data.identity.role, options),
   },
   'ops-accounts': {
     role: 'ops',
@@ -94,7 +95,7 @@ const pages = {
   'ops-ledger': {
     role: 'ops',
     title: '资金流水',
-    pending: true,
+    render: (data, options) => tradePage('ledger', data.identity.role, options),
   },
 };
 
@@ -204,9 +205,8 @@ function setRecordHeading(record) {
   pageHeading.textContent = title;
   breadcrumbTitle.textContent = title;
   document.title = title + ' · ' + workspace.title + ' · LNGMart';
-  pageMeta.hidden = !record && !page.pending;
+  pageMeta.hidden = !record;
   pageMeta.replaceChildren();
-  if (page.pending) pageMeta.append(element('span', '待实现', 'badge'));
   if (record) {
     pageMeta.append(
       page.directory === 'routeDirectory' ? routeBadge(record) : locationBadge(record.status),
@@ -249,7 +249,7 @@ async function loadPage() {
     const record = page.directory
       ? data[page.directory].find(({ id }) => id === requestedId)
       : null;
-    const blocks = page.pending ? [] : await page.render(data, requestOptions, record);
+    const blocks = await page.render(data, requestOptions, record);
     if (request.signal.aborted) return;
     setRecordHeading(record);
     const avatar = element('span', page.role === 'seller' ? '销' : '运', 'avatar');

@@ -821,7 +821,7 @@ test('HTTP：下单→幂等→接单全链路，重启读回；READ_ONLY 403、
     // 无 token 401、未知子路径不认领 → 底座 404。
     const anonymous = await api(origin, 'GET', '/api/orders');
     assert.equal(anonymous.status, 401);
-    const unknown = await api(origin, 'POST', '/api/orders/' + orderId + '/dispatch', {
+    const unknown = await api(origin, 'POST', '/api/orders/' + orderId + '/unknown-action', {
       token: 'classroom-seller',
     });
     assert.equal(unknown.status, 404);

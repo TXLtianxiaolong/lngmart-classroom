@@ -1,4 +1,11 @@
+import { readFileSync } from 'node:fs';
+
 export const plannedTons = 20;
+// 单车额定载量来自预置场景（U5），下单时快照到订单。
+const { scenario: scenarioSeed } = JSON.parse(
+  readFileSync(new URL('./seed.json', import.meta.url), 'utf8'),
+);
+export const truckCapacityKg = scenarioSeed.truckCapacityKg;
 
 const accountQuery = `
   SELECT a.id, a.buyer_id AS buyerId, b.name AS buyerName, a.status,
@@ -227,7 +234,7 @@ function readWorkspace(db, authorization) {
   const identity = findIdentity(db, authorization);
   if (!identity) return undefined;
 
-  const common = { identity, scenario: { plannedTons } };
+  const common = { identity, scenario: { plannedTons, truckCapacityKg } };
   if (identity.role === 'buyer') return { ...common, ...readBuyer(db, identity.subjectId) };
   if (identity.role === 'seller') return { ...common, ...readDirectory(db, identity.subjectId) };
   return { ...common, ...readOps(db) };

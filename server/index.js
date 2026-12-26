@@ -8,6 +8,7 @@ import { CatalogError, setupSeller, writeCatalog } from './catalog.js';
 import { findIdentity, readBootstrap, readSetup } from './bootstrap.js';
 import { openClassroomDatabase } from './database.js';
 import { createGeocoder } from './geocode.js';
+import { dispatchTrading } from './trading/router.js';
 
 const index = { file: 'index.html', type: 'text/html; charset=utf-8' };
 const buyerIndex = { file: 'buyer/index.html', type: 'text/html; charset=utf-8' };
@@ -106,7 +107,28 @@ async function handleRequest(db, request, response, settings) {
       return sendError(response, error.status, error.code, error.message);
     }
   }
-  const asset = staticFiles.get(path);
+  // 交易模块统一入口：未被任何模块认领的 /api 路径继续走底座 404/405。
+  if (path.startsWith('/api/')) {
+    const handled = await dispatchTrading({
+      db,
+      request,
+      response,
+      path,
+      query: new URLSearchParams(request.url.slice(path.length)),
+      settings,
+      sendJson: (status, payload, headers) => sendJson(response, status, payload, headers),
+      sendError: (status, code, message, headers) =>
+        sendError(response, status, code, message, headers),
+    });
+    if (handled) return;
+  }
+  // web/features/ 与 web/buyer/ 下任意 .js 均可服务（目录前缀 + 存在性判断）。
+  // 目录段不含点号、文件名不允许以点开头，杜绝路径穿越；数据文件仍不可访问。
+  const featureScript =
+    /^\/(?:features|buyer)\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-][A-Za-z0-9_.-]*\.js$/.test(path);
+  const asset =
+    staticFiles.get(path) ??
+    (featureScript ? { file: path.slice(1), type: 'text/javascript; charset=utf-8' } : null);
   if (!asset && !['/api/bootstrap', '/api/health', '/api/geocode'].includes(path)) {
     sendError(response, 404, 'NOT_FOUND', '没有找到这个地址。');
     return;
@@ -149,7 +171,7 @@ async function handleRequest(db, request, response, settings) {
   }
 
   try {
-    // The fixed map is the complete public file list.
+    // 固定映射 + features/buyer 目录白名单共同构成公开文件清单。
     const body = await readFile(asset.url ?? new URL(`../web/${asset.file}`, import.meta.url));
     response.writeHead(200, { 'Content-Type': asset.type, 'Cache-Control': 'no-store' });
     response.end(body);

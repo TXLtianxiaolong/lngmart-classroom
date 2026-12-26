@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { addLocationDirectories } from './migrations/002-location-directories.js';
 
 const defaultDbPath = fileURLToPath(new URL('../data/classroom.sqlite', import.meta.url));
-export const classroomSchemaVersion = 3;
+export const classroomSchemaVersion = 4;
 
 function insertFoundationSeed(db, { buyer, seller, ops, identities, contract, account }) {
   db.prepare('INSERT INTO buyers (id, name, status) VALUES (?, ?, ?)').run(
@@ -70,6 +70,19 @@ function initializeDatabase(db) {
            WHERE id = ? AND buyer_id = ? AND seller_id = ? AND settlement_basis IS NULL
         `,
         ).run(settlementBasis, id, buyerId, sellerId);
+      }
+      if (version < 4) {
+        db.exec(
+          readFileSync(new URL('./migrations/004-trading-foundation.sql', import.meta.url), 'utf8'),
+        );
+        // 课堂预置合同带明确允差；其他合同可为空。WHERE IS NULL 守卫保证重复启动不重复回填。
+        const { id, buyerId, sellerId, toleranceBp } = seed.contract;
+        db.prepare(
+          `
+          UPDATE contracts SET tolerance_bp = ?
+           WHERE id = ? AND buyer_id = ? AND seller_id = ? AND tolerance_bp IS NULL
+        `,
+        ).run(toleranceBp, id, buyerId, sellerId);
       }
       db.exec(`PRAGMA user_version = ${classroomSchemaVersion}`);
     }

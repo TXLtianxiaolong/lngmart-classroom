@@ -10,10 +10,14 @@ import {
   regionLabel,
 } from '../features/location-display.js';
 import { findAddress, readBuyerProfile } from './profile.js';
+import { renderQuotes } from './quotes.js';
+import { renderOrders } from './orders.js';
+import { tradingRequest, TradingRequestError } from './trading-api.js';
+import { bpLabel, orderStatusBadge, settlementBasisLabel, yuanLabel } from './trading-ui.js';
 
 const tabs = {
-  quotes: { title: '采购报价', icon: 'tag', pending: true },
-  orders: { title: '我的订单', icon: 'order', pending: true },
+  quotes: { title: '采购报价', icon: 'tag' },
+  orders: { title: '我的订单', icon: 'order' },
   profile: { title: '买家资料', icon: 'person' },
 };
 const params = new URLSearchParams(location.search);
@@ -21,6 +25,8 @@ const key = params.get('page');
 const detail = key === 'address-detail';
 const active = Object.hasOwn(tabs, key) ? key : 'profile';
 const tab = tabs[active];
+const quoteConfirm = active === 'quotes' && Boolean(params.get('quoteId'));
+const orderDetail = active === 'orders' && Boolean(params.get('id'));
 const content = document.getElementById('buyer-content');
 const refresh = document.getElementById('refresh');
 const title = document.getElementById('title');
@@ -63,6 +69,70 @@ function qualifications(view) {
   return infoCard('采购资质', fields, 'building');
 }
 
+// 任务 3.1：合同摘要只读（口径 / 允差 / 途损归属），与后端 /api/contract 同源。
+async function contractSummaryCard(signal) {
+  try {
+    const { contract } = await tradingRequest('/api/contract', { signal });
+    return infoCard(
+      '合同摘要（只读）',
+      [
+        [
+          '合同状态',
+          badge(contract.status === 'ACTIVE' ? '生效中' : '待核对', contract.status === 'ACTIVE'),
+        ],
+        ['结算口径', settlementBasisLabel(contract.settlementBasis)],
+        ['允差', bpLabel(contract.toleranceBp)],
+        ['途损归属', contract.lossNote],
+        ['到期日', contract.expiresAt ? contract.expiresAt.slice(0, 10) : '待核对'],
+      ],
+      'book',
+    );
+  } catch (error) {
+    if (error instanceof TradingRequestError && error.status === 404) {
+      return infoCard('合同摘要（只读）', [['合同', '暂无课堂合同，请联系运营同学。']], 'book');
+    }
+    const panel = element('section', undefined, 'panel detail-card');
+    panel.append(
+      element('h2', '合同摘要（只读）'),
+      element('p', error.message, 'trade-notice danger'),
+    );
+    const retry = button('重新加载', 'button', 'button compact');
+    retry.addEventListener('click', load);
+    panel.append(retry);
+    return panel;
+  }
+}
+
+// 任务 3.1：在途冻结明细（bootstrap.frozenOrders），逐单可核对、合计与冻结金额一致。
+function frozenOrdersPanel(view) {
+  const rows = view.frozenOrders ?? [];
+  const panel = element('section', undefined, 'panel addresses frozen-orders');
+  const heading = element('h2', '在途冻结明细');
+  heading.prepend(icon('wallet'));
+  heading.append(element('small', rows.length + ' 单'));
+  panel.append(heading);
+  if (!rows.length) {
+    panel.append(element('p', '暂无在途冻结。下单后冻结明细会显示在这里。', 'address-empty'));
+    return panel;
+  }
+  for (const row of rows) {
+    const link = element('a', undefined, 'address-row');
+    link.href = '/buyer/?page=orders&id=' + encodeURIComponent(row.id);
+    const body = element('div');
+    body.append(
+      element('strong', row.orderNo),
+      element('span', '冻结 ' + yuanLabel(row.frozenFen)),
+    );
+    link.append(body, orderStatusBadge(row.status), icon('chevron', 18));
+    panel.append(link);
+  }
+  const total = rows.reduce((sum, row) => sum + row.frozenFen, 0);
+  panel.append(
+    element('p', '合计冻结 ' + yuanLabel(total) + '（与上方冻结金额一致）', 'frozen-total'),
+  );
+  return panel;
+}
+
 function addresses({ deliveryAddresses: list, catalogWritable }) {
   const panel = element('section', undefined, 'panel addresses');
   const heading = element('h2', '收货地');
@@ -85,9 +155,14 @@ function addresses({ deliveryAddresses: list, catalogWritable }) {
   return panel;
 }
 
-function renderProfile(view) {
+async function renderProfile(view, signal) {
   const panels = element('div', undefined, 'profile-sections');
-  panels.append(qualifications(view), addresses(view));
+  panels.append(
+    qualifications(view),
+    await contractSummaryCard(signal),
+    frozenOrdersPanel(view),
+    addresses(view),
+  );
   content.replaceChildren(summary(view), panels);
 }
 
@@ -133,13 +208,21 @@ async function load() {
   const status = element('div', undefined, 'status-panel');
   status.setAttribute('role', 'status');
   status.dataset.kind = 'loading';
-  status.textContent = '正在读取买家资料…';
+  status.textContent = '正在读取' + (quoteConfirm ? '报价与账户' : tab.title) + '…';
   content.replaceChildren(status);
   try {
-    const view = await readBuyerProfile({ signal: request.signal });
+    const context = { content, params, signal: request.signal, reload: load };
+    if (detail || active === 'profile') {
+      const view = await readBuyerProfile({ signal: request.signal });
+      if (request.signal.aborted) return;
+      if (detail) renderAddress(view, request.signal);
+      else await renderProfile(view, request.signal);
+    } else if (active === 'quotes') {
+      await renderQuotes(context);
+    } else {
+      await renderOrders(context);
+    }
     if (request.signal.aborted) return;
-    if (detail) renderAddress(view, request.signal);
-    else renderProfile(view);
   } catch (error) {
     if (request.signal.aborted) return;
     status.dataset.kind = 'error';
@@ -151,24 +234,34 @@ async function load() {
   }
 }
 
-title.textContent = detail ? '收货地详情' : tab.title;
+title.textContent = quoteConfirm
+  ? '下单确认'
+  : orderDetail
+    ? '订单详情'
+    : detail
+      ? '收货地详情'
+      : tab.title;
 document.title = title.textContent + ' · 买家端 · LNGMart';
 for (const link of document.querySelectorAll('.buyer-tabs a')) {
   link.prepend(icon(tabs[link.dataset.key].icon, 22));
   if (link.dataset.key === active) link.setAttribute('aria-current', 'page');
 }
-if (detail) {
+if (detail || quoteConfirm || orderDetail) {
   back.append(icon('chevron'));
   back.hidden = false;
+  back.setAttribute('aria-label', '返回' + tab.title);
+  if (quoteConfirm) {
+    const query = new URLSearchParams({ page: 'quotes' });
+    if (params.get('addressId')) query.set('addressId', params.get('addressId'));
+    back.href = '/buyer/?' + query;
+  } else if (orderDetail) {
+    back.href = '/buyer/?page=orders';
+  }
 }
-if (tab.pending) {
-  title.after(element('span', '待实现', 'badge'));
-} else {
-  refresh.prepend(icon('refresh', 16));
-  refresh.hidden = false;
-  refresh.addEventListener('click', load);
-  window.addEventListener('pageshow', (event) => {
-    if (event.persisted) load();
-  });
-  load();
-}
+refresh.prepend(icon('refresh', 16));
+refresh.hidden = false;
+refresh.addEventListener('click', load);
+window.addEventListener('pageshow', (event) => {
+  if (event.persisted) load();
+});
+load();

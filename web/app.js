@@ -1,5 +1,7 @@
 import { showSourceDetail, showSources } from './features/sources.js';
 import { showRouteDetail, showRoutes } from './features/routes.js';
+import { showSellerQuotes } from './features/seller-quotes.js';
+import { showSellerOrders } from './features/seller-orders.js';
 import { showOpsAccounts } from './features/ops-accounts.js';
 import {
   directoryLink,
@@ -73,12 +75,14 @@ const pages = {
   'seller-quotes': {
     role: 'seller',
     title: '发布报价',
-    pending: true,
+    summary: '发布与管理报价：可供量、有效期、送达时效与提货方式；调价用作废并重发。',
+    render: showSellerQuotes,
   },
   'seller-orders': {
     role: 'seller',
     title: '订单履约',
-    pending: true,
+    summary: '接单承诺、派车报备、装货举证、提交结算量与最终确认；争议补证在此办理。',
+    render: showSellerOrders,
   },
   'ops-deposits': {
     role: 'ops',
@@ -129,7 +133,13 @@ function pageLink(key, label, active) {
 function showNavigation() {
   document.getElementById('environment').prepend(icon('book', 18));
   refresh.prepend(icon('refresh', 17));
-  refresh.hidden = !['ops-accounts', 'sources', 'routes'].includes(pageKey);
+  refresh.hidden = ![
+    'ops-accounts',
+    'sources',
+    'routes',
+    'seller-quotes',
+    'seller-orders',
+  ].includes(pageKey);
   document.getElementById('workspace-label').textContent = workspace.label;
   const menu = document.getElementById('workspace-menu');
   const breadcrumbs = document.getElementById('breadcrumbs');

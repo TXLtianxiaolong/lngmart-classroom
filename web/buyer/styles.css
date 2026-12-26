@@ -326,3 +326,334 @@
     grid-template-columns: 102px minmax(0, 1fr);
   }
 }
+
+/* 交易页（报价 / 订单 / 资料扩展）：沿用 tokens 与既有 panel/badge/form 组件。 */
+.badge.info {
+  color: var(--color-accent);
+}
+.badge.info::before {
+  background: var(--color-accent);
+}
+.badge.warning {
+  color: #9a5b00;
+}
+.badge.warning::before {
+  background: #e08a00;
+}
+.badge.danger {
+  color: var(--color-danger);
+}
+.badge.danger::before {
+  background: var(--color-danger);
+}
+.trade-notice {
+  padding: 12px 16px;
+  border-radius: var(--radius-control);
+  background: var(--color-accent-soft);
+  color: var(--color-text);
+  border: 1px solid var(--color-border);
+  line-height: 1.6;
+}
+.trade-notice.warning {
+  background: #fdf3e3;
+  border-color: #f0dcb8;
+  color: #7a4a00;
+}
+.trade-notice.danger {
+  background: var(--color-danger-surface);
+  border-color: #f2cdd1;
+  color: var(--color-danger);
+}
+.station-picker,
+.contract-strip {
+  padding: 20px 22px;
+  display: grid;
+  gap: 12px;
+}
+.contract-strip h2 {
+  font-size: 16px;
+}
+.quote-list {
+  display: grid;
+  gap: 14px;
+}
+.quote-card {
+  padding: 20px 22px;
+  display: grid;
+  gap: 12px;
+}
+.quote-card.unavailable {
+  background: #f4f6fa;
+  color: var(--color-muted);
+}
+.quote-card.unavailable :is(h3, dd) {
+  color: var(--color-muted);
+}
+.quote-card-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.quote-card-heading h3 {
+  font-size: 17px;
+  margin-right: auto;
+}
+.quote-card-heading h2 {
+  margin-right: auto;
+}
+.quote-seller {
+  color: var(--color-muted);
+  font-size: 14px;
+}
+.quote-prices {
+  display: grid;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.quote-prices > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.quote-prices dt {
+  color: var(--color-muted);
+}
+.quote-prices .quote-price-total {
+  border-top: 1px dashed var(--color-border);
+  padding-top: 8px;
+  font-weight: 650;
+}
+.quote-prices .quote-price-total dd {
+  color: var(--color-accent);
+  font-size: 18px;
+}
+.quote-meta {
+  list-style: none;
+  display: grid;
+  gap: 4px;
+  color: var(--color-muted);
+  font-size: 14px;
+}
+.quote-reason {
+  color: var(--color-danger);
+  font-size: 14px;
+}
+.quote-card .button {
+  justify-self: start;
+}
+.trade-form {
+  padding: 22px;
+  display: grid;
+  gap: 16px;
+}
+.trade-form h2 {
+  font-size: 18px;
+}
+.trade-form h3 {
+  font-size: 15px;
+}
+.trade-form .form-actions {
+  margin-top: 0;
+}
+.trade-form .form-result {
+  margin-top: 0;
+}
+.confirm-summary dd,
+.basis-comparison dd {
+  font-variant-numeric: tabular-nums;
+}
+.basis-comparison {
+  display: grid;
+  gap: 8px;
+  border-top: 1px solid var(--line, var(--color-border));
+  padding-top: 14px;
+}
+.order-list {
+  padding: 20px 22px;
+  display: grid;
+  gap: 0;
+}
+.order-list h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.order-list h2 small {
+  color: var(--color-muted);
+  font-size: 14px;
+  font-weight: 450;
+}
+.order-row {
+  display: grid;
+  gap: 8px;
+  padding-block: 16px;
+  border-top: 1px solid var(--line, var(--color-border));
+}
+.order-row-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.order-row-meta {
+  color: var(--color-muted);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.order-row-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.trade-empty {
+  display: grid;
+  gap: 10px;
+  padding-block: 18px;
+  color: var(--color-muted);
+}
+.order-detail-heading {
+  padding: 20px 22px;
+  display: grid;
+  gap: 12px;
+}
+.order-detail-heading .button {
+  justify-self: start;
+}
+.timeline-panel {
+  padding: 20px 22px;
+  display: grid;
+  gap: 14px;
+}
+.timeline {
+  list-style: none;
+  display: flex;
+  gap: 0;
+}
+.timeline li {
+  flex: 1 1 0;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  position: relative;
+  color: var(--color-muted);
+  font-size: 14px;
+}
+.timeline li::before {
+  content: '';
+  position: absolute;
+  top: 8px;
+  left: -50%;
+  width: 100%;
+  border-top: 2px solid var(--color-border);
+}
+.timeline li:first-child::before {
+  content: none;
+}
+.timeline-dot {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid var(--color-border);
+  background: white;
+  z-index: 1;
+}
+.timeline li.done {
+  color: var(--color-success);
+}
+.timeline li.done .timeline-dot {
+  border-color: var(--color-success);
+  background: var(--color-success-surface);
+}
+.timeline li.done::before {
+  border-color: var(--color-success);
+}
+.timeline li.current {
+  color: var(--color-accent);
+  font-weight: 600;
+}
+.timeline li.current .timeline-dot {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+.evidence-list,
+.ledger-list,
+.event-list {
+  list-style: none;
+  display: grid;
+  gap: 10px;
+  font-size: 14px;
+}
+.evidence-list li {
+  display: grid;
+  gap: 4px;
+  border-top: 1px solid var(--line, var(--color-border));
+  padding-top: 10px;
+}
+.evidence-list small {
+  color: var(--color-muted);
+}
+.ledger-list li,
+.event-list li {
+  color: var(--color-muted);
+  font-variant-numeric: tabular-nums;
+}
+.inline-form {
+  padding: 0;
+  border-top: 1px solid var(--line, var(--color-border));
+  padding-top: 14px;
+}
+.frozen-total {
+  border-top: 1px solid var(--line, var(--color-border));
+  padding-top: 12px;
+  color: var(--color-muted);
+  font-size: 14px;
+}
+.buyer-dialog {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  padding: 24px;
+  max-width: min(480px, calc(100vw - 32px));
+  box-shadow: 0 18px 48px #11285526;
+}
+.buyer-dialog::backdrop {
+  background: #13213a66;
+}
+.buyer-dialog h2 {
+  font-size: 18px;
+  margin-bottom: 12px;
+}
+.buyer-dialog .dialog-body {
+  display: grid;
+  gap: 8px;
+  color: var(--color-muted);
+  line-height: 1.6;
+}
+.buyer-dialog .form-actions {
+  margin-top: 18px;
+}
+@media (max-width: 940px) {
+  .station-picker,
+  .contract-strip,
+  .quote-card,
+  .trade-form,
+  .order-list,
+  .order-detail-heading,
+  .timeline-panel {
+    padding: 17px;
+  }
+  .trade-form .form-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  .quote-card-heading h3 {
+    flex-basis: 100%;
+  }
+  .timeline li {
+    font-size: 12px;
+  }
+  .buyer-dialog {
+    padding: 18px;
+  }
+}

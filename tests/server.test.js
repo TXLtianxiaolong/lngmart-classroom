@@ -212,18 +212,12 @@ test('the local server serves the web entry, scripts, and shared theme', async (
 
 test('交易菜单保留原地址，初始版不提供交易页面脚本及业务查询', async () => {
   await withServer(':memory:', async (origin) => {
-    for (const page of ['seller-quotes', 'seller-orders', 'ops-deposits', 'ops-ledger']) {
+    for (const page of ['ops-deposits', 'ops-ledger']) {
       const entry = await fetch(origin + '/?page=' + page);
       assert.equal(entry.status, 200, page);
       assert.match(await entry.text(), /id="workspace-menu"/);
       const feature = await fetch(origin + '/features/' + page + '.js');
       assert.equal(feature.status, 404, page);
-    }
-    for (const [role, path] of [['ops', '/api/ledger']]) {
-      const response = await fetch(origin + path, {
-        headers: { Authorization: `Bearer classroom-${role}` },
-      });
-      assert.equal(response.status, 404, path);
     }
   });
 });

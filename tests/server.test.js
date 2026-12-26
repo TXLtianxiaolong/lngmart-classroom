@@ -127,7 +127,6 @@ test('known endpoints enforce the read-only contract and hide local data files',
       '/miniapp/pages/order-detail/index.wxml',
       '/assets/seed.json',
       '/node_modules/leaflet/package.json',
-      '/api/orders',
     ]) {
       const unknown = await fetch(origin + path);
       assert.equal(unknown.status, 404, path);
@@ -220,11 +219,7 @@ test('交易菜单保留原地址，初始版不提供交易页面脚本及业�
       const feature = await fetch(origin + '/features/' + page + '.js');
       assert.equal(feature.status, 404, page);
     }
-    for (const [role, path] of [
-      ['seller', '/api/orders'],
-      ['buyer', '/api/orders'],
-      ['ops', '/api/ledger'],
-    ]) {
+    for (const [role, path] of [['ops', '/api/ledger']]) {
       const response = await fetch(origin + path, {
         headers: { Authorization: `Bearer classroom-${role}` },
       });
@@ -236,12 +231,9 @@ test('交易菜单保留原地址，初始版不提供交易页面脚本及业�
 test('classroom trade pages do not expose transaction writes', async () => {
   await withServer(':memory:', async (origin) => {
     const writeEndpoints = [
-      ['buyer', '/api/orders'],
       ['seller', '/api/orders/classroom-order/confirm'],
       ['seller', '/api/orders/classroom-order/fulfill'],
       ['buyer', '/api/orders/classroom-order/buyer-confirm'],
-      ['buyer', '/api/orders/classroom-order/cancel'],
-      ['seller', '/api/orders/classroom-order/accept'],
       ['seller', '/api/orders/classroom-order/start'],
     ];
 

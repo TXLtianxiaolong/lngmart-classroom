@@ -444,12 +444,13 @@ export function openFulfillModal(order, requestOptions, { onSubmitted } = {}) {
   if (canAutofocus()) unloadedInput.focus();
 }
 
-export function openDeliveryRecordModal(order) {
+export function openDeliveryRecordModal(order, requestOptions, onConfirmed) {
+  const completed = order.status === 'COMPLETED';
   const modal = element('dialog', undefined, 'catalog-dialog delivery-record-dialog');
   modal.setAttribute('aria-labelledby', 'delivery-record-title');
 
   const header = element('header');
-  const title = element('h2', '交货记录核对');
+  const title = element('h2', onConfirmed ? '确认交割与结算' : '交货记录核对');
   title.id = 'delivery-record-title';
   title.prepend(icon('receipt', 21));
   const close = button('', 'button', 'catalog-close');
@@ -482,6 +483,8 @@ export function openDeliveryRecordModal(order) {
     ['接单时间', dateLabel(order.acceptedAt)],
     ['开始配送时间', dateLabel(order.startedAt)],
     ['提交凭证时间', dateLabel(order.fulfilledAt)],
+    ...(order.buyerConfirmedAt ? [['买家确认时间', dateLabel(order.buyerConfirmedAt)]] : []),
+    ...(completed ? [['卖家确认时间', dateLabel(order.sellerConfirmedAt)]] : []),
   ]);
 
   const deliverySection = createDetailSection('装卸重量与凭证信息', [
@@ -504,34 +507,86 @@ export function openDeliveryRecordModal(order) {
       '本单结算量',
       settlementHundredths !== null ? formatTonsHundredths(settlementHundredths) : '—',
     ],
-    ['预计结算货款', order.settlementFen != null ? `${moneyLabel(order.settlementFen)} 元` : '—'],
-    ['原冻结金额', order.frozenFen != null ? `${moneyLabel(order.frozenFen)} 元` : '—'],
+    ['锁定到站价', moneyLabel(order.deliveredFenPerTon) + ' 元/吨'],
+    [
+      completed ? '已解除冻结' : onConfirmed ? '本次解除冻结' : '本单冻结金额',
+      moneyLabel(completed ? order.estimatedFen : order.frozenFen) + ' 元',
+    ],
+    [
+      completed ? '实际扣款' : onConfirmed ? '本次实扣' : '预计结算货款',
+      moneyLabel(order.settlementFen) + ' 元',
+    ],
   ]);
 
-  body.append(orderSection, deliverySection, settlementSection);
-
-  if (order.status === 'PENDING_BUYER_CONFIRM' || order.status === 'PENDING_SELLER_CONFIRM') {
-    const notice = element(
-      'p',
-      '当前冻结金额暂未扣款或解冻，待买卖双方交割确认后按实际结算量统一结算。',
-      'catalog-notice fulfill-note',
-    );
-    body.append(notice);
-  }
+  if (onConfirmed) body.append(settlementSection, orderSection, deliverySection);
+  else body.append(orderSection, deliverySection, settlementSection);
 
   const footer = element('footer');
-  const doneButton = button('关闭', 'button', 'button primary');
+  const doneButton = button(
+    onConfirmed ? '取消' : '关闭',
+    'button',
+    onConfirmed ? 'button' : 'button primary',
+  );
   footer.append(doneButton);
+  modal.append(header, body);
+  if (onConfirmed) {
+    const key = crypto.getRandomValues(new Uint32Array(4)).join('-');
+    const submit = button('确认扣款并解冻', 'button', 'button primary');
+    footer.append(submit);
+    const error = element('p', undefined, 'form-result');
+    error.dataset.kind = 'error';
+    error.setAttribute('role', 'alert');
+    modal.append(error);
+    modal.addEventListener('cancel', (event) => {
+      if (submit.disabled) event.preventDefault();
+    });
+    submit.addEventListener('click', async () => {
+      submit.disabled = doneButton.disabled = close.disabled = true;
+      submit.textContent = '结算中…';
+      error.textContent = '';
+      try {
+        const response = await fetch(`/api/orders/${encodeURIComponent(order.id)}/confirm`, {
+          method: 'POST',
+          headers: { ...requestOptions.headers, 'Idempotency-Key': key },
+          signal: AbortSignal.any([requestOptions.signal, AbortSignal.timeout(10000)]),
+        });
+        const payload = await response.json();
+        if (requestOptions.signal.aborted) return;
+        if (!response.ok) {
+          error.textContent = payload.error.message;
+          return;
+        }
+        modal.close();
+        await onConfirmed(payload.order);
+      } catch {
+        if (!requestOptions.signal.aborted)
+          error.textContent = '未能读取结算结果，请重试或刷新订单核对。';
+      } finally {
+        submit.disabled = doneButton.disabled = close.disabled = false;
+        submit.textContent = '确认扣款并解冻';
+      }
+    });
+  } else if (!completed) {
+    body.append(
+      element('p', '本单货款仍冻结，双方确认后按结算量扣款。', 'catalog-notice fulfill-note'),
+    );
+  }
 
   for (const control of [close, doneButton]) {
     control.addEventListener('click', () => modal.close());
   }
   modal.addEventListener('click', (event) => {
-    if (event.target === modal) modal.close();
+    if (event.target === modal && !doneButton.disabled) modal.close();
   });
-
-  modal.append(header, body, footer);
+  const dismiss = () => modal.close();
+  requestOptions.signal.addEventListener('abort', dismiss, { once: true });
+  modal.addEventListener(
+    'close',
+    () => requestOptions.signal.removeEventListener('abort', dismiss),
+    { once: true },
+  );
+  modal.append(footer);
   document.body.append(modal);
   modal.showModal();
-  doneButton.focus();
+  if (canAutofocus()) doneButton.focus();
 }

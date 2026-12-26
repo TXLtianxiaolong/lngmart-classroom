@@ -13,6 +13,8 @@ import { DepositError, createDeposit, readDeposits } from './deposits.js';
 import {
   OrderError,
   acceptOrder,
+  buyerConfirmOrder,
+  sellerConfirmOrder,
   createOrder,
   fulfillOrder,
   readOrders,
@@ -141,7 +143,8 @@ async function handleRequest(db, request, response, settings) {
       return sendError(response, error.status, error.code, error.message, error.headers);
     }
   }
-  const orderAction = /^\/api\/orders\/([a-zA-Z0-9_-]+)\/(accept|start|fulfill)$/.exec(path);
+  const orderAction =
+    /^\/api\/orders\/([a-zA-Z0-9_-]+)\/(accept|start|fulfill|buyer-confirm|confirm)$/.exec(path);
   if (orderAction) {
     if (request.method !== 'POST') {
       return sendError(response, 405, 'METHOD_NOT_ALLOWED', '此地址只支持 POST。', {
@@ -150,12 +153,13 @@ async function handleRequest(db, request, response, settings) {
     }
     const [, orderId, action] = orderAction;
     try {
-      const handler =
-        action === 'accept'
-          ? acceptOrder
-          : action === 'start'
-            ? startOrderFulfillment
-            : fulfillOrder;
+      const handler = {
+        accept: acceptOrder,
+        start: startOrderFulfillment,
+        fulfill: fulfillOrder,
+        'buyer-confirm': buyerConfirmOrder,
+        confirm: sellerConfirmOrder,
+      }[action];
       const result = await handler(db, request, orderId, { readOnly: settings.readOnly });
       return sendJson(response, 200, result);
     } catch (error) {
@@ -170,7 +174,8 @@ async function handleRequest(db, request, response, settings) {
       });
     }
     try {
-      if (request.method === 'GET') return sendJson(response, 200, readOrders(db, request));
+      if (request.method === 'GET')
+        return sendJson(response, 200, readOrders(db, request, { readOnly: settings.readOnly }));
       const { created, order, account } = await createOrder(db, request, {
         readOnly: settings.readOnly,
       });

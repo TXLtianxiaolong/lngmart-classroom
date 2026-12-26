@@ -318,12 +318,11 @@ async function createV6Database(dbPath) {
   }
 }
 
-test('fresh database initializes schema v7 with fulfillment columns and CHECK constraints', () => {
+test('fresh database initializes the current schema with fulfillment columns and CHECK constraints', () => {
   const db = openClassroomDatabase(':memory:');
   try {
     const { user_version: version } = db.prepare('PRAGMA user_version').get();
-    assert.equal(version, 7);
-    assert.equal(classroomSchemaVersion, 7);
+    assert.equal(version, classroomSchemaVersion);
 
     const columns = db
       .prepare('PRAGMA table_info(orders)')
@@ -386,12 +385,12 @@ test('fresh database initializes schema v7 with fulfillment columns and CHECK co
   }
 });
 
-test('existing v6 classroom database upgrades losslessly to v7 preserving ORD-001, balances, and ledger, and supports fulfillment immediately', async () => {
+test('existing v6 classroom database upgrades losslessly to the current schema preserving ORD-001, balances, and ledger, and supports fulfillment immediately', async () => {
   await withDatabaseFile(async (dbPath) => {
     await createV6Database(dbPath);
     await withServer({ dbPath }, async (origin, db) => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get();
-      assert.equal(version, 7);
+      assert.equal(version, classroomSchemaVersion);
 
       const account = db
         .prepare('SELECT total_fen, reserved_fen FROM accounts WHERE id = ?')

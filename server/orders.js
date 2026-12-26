@@ -40,6 +40,8 @@ const ORDER_SELECT = `
          o.accepted_at AS acceptedAt,
          o.started_at AS startedAt,
          o.fulfilled_at AS fulfilledAt,
+         o.buyer_confirmed_at AS buyerConfirmedAt,
+         o.seller_confirmed_at AS sellerConfirmedAt,
          o.loaded_tons_hundredths AS loadedTonsHundredths,
          o.unloaded_tons_hundredths AS unloadedTonsHundredths,
          o.settlement_tons_hundredths AS settlementTonsHundredths,
@@ -305,6 +307,9 @@ function formatOrder(row) {
     acceptedAt: row.acceptedAt ?? null,
     startedAt: row.startedAt ?? null,
     fulfilledAt: row.fulfilledAt ?? null,
+    buyerConfirmedAt: row.buyerConfirmedAt ?? null,
+    sellerConfirmedAt: row.sellerConfirmedAt ?? null,
+    settledFen: row.status === 'COMPLETED' ? row.settlementFen : null,
     loadedTons: row.loadedTonsHundredths == null ? null : row.loadedTonsHundredths / 100,
     loadedTonsHundredths: row.loadedTonsHundredths ?? null,
     unloadedTons: row.unloadedTonsHundredths == null ? null : row.unloadedTonsHundredths / 100,
@@ -636,7 +641,7 @@ export async function createOrder(db, request, { readOnly = false } = {}) {
   }
 }
 
-export function readOrders(db, request) {
+export function readOrders(db, request, { readOnly = false } = {}) {
   const identity = requireIdentity(db, request.headers.authorization);
   if (identity.role !== 'buyer' && identity.role !== 'seller') {
     throw new OrderError(403, 'FORBIDDEN', '当前身份无权查询订单。');
@@ -651,6 +656,7 @@ export function readOrders(db, request) {
     db.exec('COMMIT');
     return {
       orders: rows.map(formatOrder),
+      writable: !readOnly,
     };
   } catch (error) {
     db.exec('ROLLBACK');
@@ -658,15 +664,19 @@ export function readOrders(db, request) {
   }
 }
 
-function requireSellerWritable(db, request, readOnly, forbiddenMessage) {
+function requireWritableRole(db, request, readOnly, role, forbiddenMessage) {
   if (readOnly) {
     throw new OrderError(403, 'READ_ONLY', '当前实例仅供查看。');
   }
   const identity = requireIdentity(db, request.headers.authorization);
-  if (identity.role !== 'seller') {
+  if (identity.role !== role) {
     throw new OrderError(403, 'FORBIDDEN', forbiddenMessage);
   }
   return identity;
+}
+
+function requireSellerWritable(db, request, readOnly, forbiddenMessage) {
+  return requireWritableRole(db, request, readOnly, 'seller', forbiddenMessage);
 }
 
 export async function acceptOrder(db, request, orderId, { readOnly = false } = {}) {
@@ -864,4 +874,128 @@ export async function fulfillOrder(db, request, orderId, { readOnly = false } = 
     db.exec('ROLLBACK');
     throw error;
   }
+}
+
+function withConfirmation(db, orderId, apply) {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const result = apply(new Date().toISOString());
+    const order = formatOrder(db.prepare(`${ORDER_SELECT} WHERE o.id = ?`).get(orderId));
+    db.exec('COMMIT');
+    return { ...result, order };
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
+}
+
+export async function buyerConfirmOrder(db, request, orderId, { readOnly = false } = {}) {
+  const buyer = requireWritableRole(db, request, readOnly, 'buyer', '只有买家可以确认收货记录。');
+  checkAllowedFields(await readOptionalJsonBody(request), []);
+  return withConfirmation(db, orderId, (now) => {
+    const order = db
+      .prepare('SELECT status FROM orders WHERE id = ? AND buyer_id = ?')
+      .get(orderId, buyer.subjectId);
+    if (!order) throw new OrderError(404, 'NOT_FOUND', '订单不存在或当前买家无权操作。');
+    if (order.status !== 'PENDING_BUYER_CONFIRM') {
+      throw new OrderError(409, 'CONFLICT', '订单已不在待买家确认状态，请刷新查看。');
+    }
+    db.prepare(
+      "UPDATE orders SET status = 'PENDING_SELLER_CONFIRM', buyer_confirmed_at = ? WHERE id = ?",
+    ).run(now, orderId);
+  });
+}
+
+function settleOrderFunds(db, order, seller, now) {
+  const account = db
+    .prepare(
+      `
+    SELECT status, total_fen AS totalFen, reserved_fen AS reservedFen
+      FROM accounts WHERE id = ? AND buyer_id = ?
+  `,
+    )
+    .get(order.accountId, order.buyerId);
+  if (account?.status !== 'ACTIVE' || account.reservedFen < order.frozenFen) {
+    throw new OrderError(409, 'CONFLICT', '买家账户或冻结金额异常，请联系运营核对。');
+  }
+
+  const reserved = account.reservedFen - order.frozenFen;
+  const total = account.totalFen - order.settlementFen;
+  if (total < reserved) {
+    throw new OrderError(409, 'INSUFFICIENT_BALANCE', '买家可用余额不足，请联系买家补款后重试。');
+  }
+
+  db.prepare('UPDATE accounts SET total_fen = ?, reserved_fen = ? WHERE id = ?').run(
+    total,
+    reserved,
+    order.accountId,
+  );
+  const insert = db.prepare(`
+    INSERT INTO ledger_entries (
+      id, account_id, buyer_id, entry_type, reference_type, reference_id, reference_no,
+      amount_fen, balance_total_fen, balance_reserved_fen, created_by, created_at
+    ) VALUES (?, ?, ?, ?, 'ORDER', ?, ?, ?, ?, ?, ?, ?)
+  `);
+  // Each entry records the balance immediately after its own movement.
+  for (const [type, amount, balance] of [
+    ['UNFREEZE', order.frozenFen, account.totalFen],
+    ['DEDUCT', order.settlementFen, total],
+  ]) {
+    insert.run(
+      'ledger-' + randomUUID(),
+      order.accountId,
+      order.buyerId,
+      type,
+      order.id,
+      order.orderNo,
+      amount,
+      balance,
+      reserved,
+      seller.id,
+      now,
+    );
+  }
+}
+
+export async function sellerConfirmOrder(db, request, orderId, { readOnly = false } = {}) {
+  const seller = requireSellerWritable(db, request, readOnly, '只有卖家可以确认结算。');
+  const key = parseIdempotencyKey(request);
+  checkAllowedFields(await readOptionalJsonBody(request), []);
+  return withConfirmation(db, orderId, (now) => {
+    const order = db
+      .prepare(
+        `
+      SELECT id, order_no AS orderNo, status, buyer_id AS buyerId, account_id AS accountId,
+             frozen_fen AS frozenFen, settlement_fen AS settlementFen, confirm_idempotency_key AS confirmKey
+        FROM orders WHERE id = ? AND seller_id = ?
+    `,
+      )
+      .get(orderId, seller.subjectId);
+    if (!order) throw new OrderError(404, 'NOT_FOUND', '订单不存在或当前卖家无权操作。');
+    if (order.status === 'COMPLETED') {
+      if (key && key === order.confirmKey) return { duplicate: true };
+      throw new OrderError(409, 'CONFLICT', '该订单已完成结算，请刷新查看。');
+    }
+    if (order.status !== 'PENDING_SELLER_CONFIRM') {
+      throw new OrderError(409, 'CONFLICT', '请等待买家确认收货记录后再结算。');
+    }
+    if (
+      key &&
+      db
+        .prepare('SELECT 1 FROM orders WHERE seller_id = ? AND confirm_idempotency_key = ?')
+        .get(seller.subjectId, key)
+    ) {
+      throw new OrderError(409, 'CONFLICT', '该提交标识已用于其他订单，请重新打开结算窗口。');
+    }
+
+    settleOrderFunds(db, order, seller, now);
+    db.prepare(
+      `
+      UPDATE orders SET status = 'COMPLETED', frozen_fen = 0,
+                        seller_confirmed_at = ?, confirm_idempotency_key = ?
+       WHERE id = ?
+    `,
+    ).run(now, key, orderId);
+    return { duplicate: false };
+  });
 }

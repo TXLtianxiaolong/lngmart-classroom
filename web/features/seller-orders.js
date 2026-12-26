@@ -38,6 +38,7 @@ function tonsCell(order) {
 }
 
 function estimatedCell(order) {
+  if (order.status === 'COMPLETED') return '已结算 ' + moneyLabel(order.settledFen);
   if (!Number.isSafeInteger(order.settlementFen)) {
     return moneyLabel(order.estimatedFen);
   }
@@ -221,9 +222,23 @@ export async function showSellerOrders(data, requestOptions) {
       return fulfillButton;
     }
 
+    if (order.status === 'PENDING_SELLER_CONFIRM' && writable) {
+      const confirm = button('确认结算', 'button', 'button primary compact');
+      confirm.addEventListener('click', () => {
+        openDeliveryRecordModal(order, requestOptions, async (updated) => {
+          setBanner(
+            'success',
+            `订单 ${updated.orderNo} 已完成结算，实扣 ${formatYuan(updated.settledFen)} 元。`,
+          );
+          await refreshOrders(updated);
+        });
+      });
+      return confirm;
+    }
+
     if (order.status === 'PENDING_BUYER_CONFIRM' || order.fulfilledAt) {
       const recordButton = button('查看交货记录', 'button', 'button compact');
-      recordButton.addEventListener('click', () => openDeliveryRecordModal(order));
+      recordButton.addEventListener('click', () => openDeliveryRecordModal(order, requestOptions));
       return recordButton;
     }
 
@@ -262,7 +277,7 @@ export async function showSellerOrders(data, requestOptions) {
       { key: 'destination', label: '收货站' },
       { key: 'tons', label: '采购吨数', amount: true },
       { key: 'unitPrice', label: '到站价（元/吨）', amount: true },
-      { key: 'estimated', label: '预计货款（元）', amount: true },
+      { key: 'estimated', label: '预计/结算货款（元）', amount: true },
       { key: 'requiredArrival', label: '要求到站', className: 'date-column' },
       { key: 'createdAt', label: '下单时间', className: 'date-column' },
       { key: 'actions', label: '履约操作', className: 'actions-column' },

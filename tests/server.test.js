@@ -245,11 +245,7 @@ test('未实现交易菜单保留原地址，不提供对应页面脚本及业�
 
 test('unimplemented classroom trade pages do not expose transaction writes', async () => {
   await withServer(':memory:', async (origin) => {
-    const writeEndpoints = [
-      ['seller', '/api/orders/classroom-order/confirm'],
-      ['buyer', '/api/orders/classroom-order/buyer-confirm'],
-      ['buyer', '/api/orders/classroom-order/cancel'],
-    ];
+    const writeEndpoints = [['buyer', '/api/orders/classroom-order/cancel']];
 
     for (const [role, path] of writeEndpoints) {
       const response = await fetch(origin + path, {

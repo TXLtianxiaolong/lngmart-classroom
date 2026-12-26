@@ -508,6 +508,8 @@ function listBuyerOrdersTool(db, buyerId) {
       ['accepted_at', 'acceptedAt'],
       ['started_at', 'startedAt'],
       ['fulfilled_at', 'fulfilledAt'],
+      ['buyer_confirmed_at', 'buyerConfirmedAt'],
+      ['seller_confirmed_at', 'sellerConfirmedAt'],
       ['loaded_tons_hundredths', 'loadedTonsHundredths'],
       ['unloaded_tons_hundredths', 'unloadedTonsHundredths'],
       ['settlement_tons_hundredths', 'settlementTonsHundredths'],
@@ -588,10 +590,10 @@ function listBuyerOrdersTool(db, buyerId) {
       if (vouchers.length > 0) {
         parts.push(`装/卸凭证 ${vouchers.join(' / ')}`);
       }
-      parts.push(`已冻结 ${formatYuan(row.frozenFen)} 元`);
+      parts.push(row.status === 'COMPLETED' ? '已解冻' : `已冻结 ${formatYuan(row.frozenFen)} 元`);
       subtitle = parts.join(' · ');
       if (Number.isSafeInteger(row.settlementFen)) {
-        value = `结算 ${formatYuan(row.settlementFen)} 元`;
+        value = `${row.status === 'COMPLETED' ? '实扣' : '预计结算'} ${formatYuan(row.settlementFen)} 元`;
       }
     }
 
@@ -599,6 +601,11 @@ function listBuyerOrdersTool(db, buyerId) {
       kind: 'order',
       id: row.id,
       code: row.orderNo,
+      ...(row.buyerConfirmedAt && { buyerConfirmedAt: row.buyerConfirmedAt }),
+      ...(row.sellerConfirmedAt && {
+        sellerConfirmedAt: row.sellerConfirmedAt,
+        settledFen: row.settlementFen,
+      }),
       title: `${row.sourceSiteName} → ${row.deliveryAddressName}`,
       subtitle,
       value,

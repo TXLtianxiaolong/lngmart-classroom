@@ -1,4 +1,4 @@
-import { element, formatYuan, settlementBasisLabel } from '../ui.js';
+import { button, element, formatYuan, settlementBasisLabel } from '../ui.js';
 import { icon } from '../icons.js';
 import { dateLabel } from '../features/location-display.js';
 import { formatTons, formatTonsDiff, orderStatusBadge } from '../features/order-shared.js';
@@ -9,7 +9,8 @@ const fulfillmentSteps = [
   { key: 'PENDING_ACCEPTANCE', label: '待接单' },
   { key: 'ACCEPTED', label: '已接单' },
   { key: 'IN_FULFILLMENT', label: '履约中' },
-  { key: 'PENDING_BUYER_CONFIRM', label: '待买家确认' },
+  { key: 'PENDING_BUYER_CONFIRM', label: '买家确认' },
+  { key: 'PENDING_SELLER_CONFIRM', label: '卖家结算' },
 ];
 
 function validOrder(item) {
@@ -27,7 +28,7 @@ function validOrder(item) {
 }
 
 function amountBandLabel(status) {
-  if (status === 'COMPLETED') return '预计货款';
+  if (status === 'COMPLETED') return '实际扣款';
   if (status === 'CANCELLED') return '原预计货款';
   return '预计货款（已冻结）';
 }
@@ -37,7 +38,7 @@ function orderProgress(status) {
     return element('p', '订单已取消，配送进度已终止。', 'order-progress-cancelled');
   }
 
-  const allDone = status === 'PENDING_SELLER_CONFIRM' || status === 'COMPLETED';
+  const allDone = status === 'COMPLETED';
   const currentIndex = allDone
     ? fulfillmentSteps.length
     : fulfillmentSteps.findIndex((step) => step.key === status);
@@ -65,7 +66,7 @@ function orderProgress(status) {
   return list;
 }
 
-function orderDeliveryBox(order) {
+function orderDeliveryBox(order, confirm) {
   const hasFulfilled = order.fulfilledAt != null;
   const hasProgressMeta =
     order.acceptedAt != null ||
@@ -91,9 +92,9 @@ function orderDeliveryBox(order) {
   }
   box.append(head);
 
-  const frozenFen = Number.isSafeInteger(order.frozenFen) ? order.frozenFen : order.estimatedFen;
+  const completed = order.status === 'COMPLETED';
 
-  if (hasFulfilled) {
+  if (hasFulfilled && !completed) {
     const highlight = element('div', undefined, 'order-settlement-highlight');
     const highlightMeta = element('div', undefined, 'order-settlement-meta');
     highlightMeta.append(
@@ -115,17 +116,18 @@ function orderDeliveryBox(order) {
 
   const fields = [];
   if (hasFulfilled) {
+    if (order.buyerConfirmedAt)
+      fields.push(['买家确认时间', dateLabel(order.buyerConfirmedAt), false]);
+    if (completed) {
+      fields.push(['卖家确认时间', dateLabel(order.sellerConfirmedAt), false]);
+      fields.push(['已解除冻结', formatYuan(order.estimatedFen) + ' 元', false]);
+    }
     fields.push(
       ['实际装货净重', formatTons(order.loadedTons, order.loadedTonsHundredths), false],
       ['实际卸货净重', formatTons(order.unloadedTons, order.unloadedTonsHundredths), false],
       ['装卸吨差', formatTonsDiff(order.loadedTonsHundredths, order.unloadedTonsHundredths), false],
       ['合同结算方式', settlementBasisLabel(order.settlementBasis), false],
       ['本单结算量', formatTons(order.settlementTons, order.settlementTonsHundredths), false],
-      [
-        '预计结算货款',
-        Number.isSafeInteger(order.settlementFen) ? formatYuan(order.settlementFen) + ' 元' : '—',
-        false,
-      ],
       ['装货凭证号', order.loadingVoucherNo || '—', false],
       ['卸货凭证号', order.unloadingVoucherNo || '—', false],
     );
@@ -148,16 +150,36 @@ function orderDeliveryBox(order) {
     box.append(grid);
   }
 
-  if (order.status !== 'COMPLETED' && order.status !== 'CANCELLED') {
+  if (completed) {
+    box.append(element('p', '本单冻结已解除，货款已扣除。', 'order-freeze-note'));
+  } else if (order.status !== 'CANCELLED') {
+    const next =
+      order.status === 'PENDING_SELLER_CONFIRM'
+        ? '收货记录已确认，等待卖家结算。'
+        : '双方确认后按结算量扣款。';
     box.append(
-      element(
-        'p',
-        '资金当前仍冻结 ' + formatYuan(frozenFen) + ' 元，待买卖双方交割确认后统一扣款结算。',
-        'order-freeze-note',
-      ),
+      element('p', `本单仍冻结 ${formatYuan(order.frozenFen)} 元。${next}`, 'order-freeze-note'),
     );
   }
-
+  if (order.status === 'PENDING_BUYER_CONFIRM' && confirm) {
+    const submit = button('确认收货记录', 'button', 'button primary');
+    const result = element('p', undefined, 'form-result');
+    result.setAttribute('role', 'alert');
+    result.dataset.kind = 'error';
+    submit.addEventListener('click', async () => {
+      submit.disabled = true;
+      submit.textContent = '确认中…';
+      result.textContent = '';
+      try {
+        await confirm();
+      } catch (error) {
+        result.textContent = error.message;
+        submit.disabled = false;
+        submit.textContent = '确认收货记录';
+      }
+    });
+    box.append(submit, result);
+  }
   return box;
 }
 
@@ -201,7 +223,7 @@ export async function readBuyerOrders({ signal } = {}) {
   return payload;
 }
 
-function orderCard(order) {
+function orderCard(order, confirm) {
   const card = element('article', undefined, 'panel buyer-order-card');
 
   const header = element('div', undefined, 'order-card-head');
@@ -218,10 +240,14 @@ function orderCard(order) {
   const amountBand = element('div', undefined, 'order-amount-band');
   amountBand.append(
     element('span', amountBandLabel(order.status), 'order-amount-label'),
-    element('strong', formatYuan(order.estimatedFen) + ' 元', 'order-amount-value'),
+    element(
+      'strong',
+      formatYuan(order.status === 'COMPLETED' ? order.settledFen : order.estimatedFen) + ' 元',
+      'order-amount-value',
+    ),
   );
 
-  const deliveryBox = orderDeliveryBox(order);
+  const deliveryBox = orderDeliveryBox(order, confirm);
 
   const details = element('dl', undefined, 'order-breakdown');
   const codeText = [order.quoteCode, order.routeCode].filter(Boolean).join(' · ') || '—';
@@ -266,7 +292,29 @@ export async function renderBuyerOrders(container, { signal } = {}) {
   );
   const list = element('div', undefined, 'buyer-order-list');
   for (const order of data.orders) {
-    list.append(orderCard(order));
+    async function confirm() {
+      let response, payload;
+      try {
+        response = await fetch(`/api/orders/${encodeURIComponent(order.id)}/buyer-confirm`, {
+          method: 'POST',
+          headers: { Authorization: 'Bearer classroom-buyer' },
+          signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]),
+        });
+        payload = await response.json();
+      } catch {
+        if (signal.aborted) return;
+        throw new Error('未能读取确认结果，请刷新订单核对后重试。');
+      }
+      if (signal.aborted) return;
+      if (!response.ok) throw new Error(payload.error.message);
+      const updated = orderCard(payload.order);
+      const banner = element('p', '收货记录已确认，等待卖家结算。', 'buyer-order-banner');
+      banner.setAttribute('role', 'status');
+      updated.prepend(banner);
+      card.replaceWith(updated);
+    }
+    const card = orderCard(order, data.writable ? confirm : null);
+    list.append(card);
   }
   container.replaceChildren(summaryBar, list);
 }

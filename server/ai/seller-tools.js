@@ -648,6 +648,8 @@ function runListOrders(db, sellerId) {
         ['accepted_at', 'acceptedAt'],
         ['started_at', 'startedAt'],
         ['fulfilled_at', 'fulfilledAt'],
+        ['buyer_confirmed_at', 'buyerConfirmedAt'],
+        ['seller_confirmed_at', 'sellerConfirmedAt'],
         ['loaded_tons_hundredths', 'loadedTonsHundredths'],
         ['unloaded_tons_hundredths', 'unloadedTonsHundredths'],
         ['settlement_tons_hundredths', 'settlementTonsHundredths'],
@@ -729,7 +731,7 @@ function runListOrders(db, sellerId) {
         }
         subtitle = parts.join(' · ');
         if (Number.isSafeInteger(row.settlementFen)) {
-          value = `结算 ${formatYuan(row.settlementFen)} 元`;
+          value = `${row.status === 'COMPLETED' ? '实扣' : '预计结算'} ${formatYuan(row.settlementFen)} 元`;
         }
       }
 
@@ -737,6 +739,11 @@ function runListOrders(db, sellerId) {
         kind: 'order',
         id: row.id,
         code: row.orderNo,
+        ...(row.buyerConfirmedAt && { buyerConfirmedAt: row.buyerConfirmedAt }),
+        ...(row.sellerConfirmedAt && {
+          sellerConfirmedAt: row.sellerConfirmedAt,
+          settledFen: row.settlementFen,
+        }),
         title: `${row.sourceSiteName} → ${row.deliveryAddressName}`,
         subtitle,
         value,
@@ -760,6 +767,10 @@ function runListOrders(db, sellerId) {
       stageParts.push(`待买家确认 ${pendingBuyerConfirmCount} 笔`);
     }
 
+    for (const status of ['PENDING_SELLER_CONFIRM', 'COMPLETED']) {
+      const count = items.filter((item) => item.status === status).length;
+      if (count) stageParts.push(`${ORDER_STATUS_LABELS[status]} ${count} 笔`);
+    }
     const latestRow = rows[0];
     const latest = items[0];
     let latestDetail = `${latest.statusLabel}，${latest.value}`;

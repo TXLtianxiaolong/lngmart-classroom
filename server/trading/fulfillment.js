@@ -211,6 +211,24 @@ async function saveVehicle({ db, request, identity, sendJson }, orderId, modify)
   const vehiclePlate = text(data.vehiclePlate, '车牌号', 20);
   const driverName = text(data.driverName, '司机姓名', 40);
   const driverPhone = text(data.driverPhone, '司机手机号', 30);
+  // 格式校验：车牌归一化（去间隔点/空格、转大写）后验「省份简称+字母+5~6位」，存储保留原样；手机号须 11 位。
+  const plateCore = vehiclePlate.replace(/[\s·•.-]/g, '').toUpperCase();
+  if (
+    !/^[京津沪渝冀豫云辽黑湘皖鲁新苏浙赣鄂桂甘晋蒙陕吉闽贵粤青藏川宁琼使领][A-HJ-NP-Z][A-HJ-NP-Z0-9]{4,5}[A-HJ-NP-Z0-9挂学警港澳]$/.test(
+      plateCore,
+    )
+  )
+    throw new TradingError(
+      422,
+      'VALIDATION_FAILED',
+      '车牌号格式应为「省份简称 + 字母 + 5~6 位」，如 苏E12345。',
+    );
+  if (!/^1[3-9]\d{9}$/.test(driverPhone.replace(/\s/g, '')))
+    throw new TradingError(
+      422,
+      'VALIDATION_FAILED',
+      '司机手机号应为 11 位有效手机号，如 13812345678。',
+    );
 
   const { status, body } = writeTransaction(db, () => {
     const order = findOrderForParty(db, orderId, identity);

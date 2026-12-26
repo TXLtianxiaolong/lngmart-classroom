@@ -122,6 +122,28 @@ async function handleRequest(db, request, response, settings) {
     });
     if (handled) return;
   }
+  // 课堂凭证图片（data/uploads/）只读放行；文件名白名单杜绝路径穿越。
+  const uploadMatch = /^\/uploads\/([A-Za-z0-9_-]+\.(?:jpg|jpeg|png|webp))$/.exec(path);
+  if (uploadMatch) {
+    const imageTypes = {
+      jpg: 'image/jpeg',
+      jpeg: 'image/jpeg',
+      png: 'image/png',
+      webp: 'image/webp',
+    };
+    try {
+      const body = await readFile(new URL('../data/uploads/' + uploadMatch[1], import.meta.url));
+      response.writeHead(200, {
+        'Content-Type': imageTypes[uploadMatch[1].split('.').pop()],
+        'Cache-Control': 'no-store',
+      });
+      response.end(body);
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+      sendError(response, 404, 'NOT_FOUND', '没有找到这个文件。');
+    }
+    return;
+  }
   // web/features/ 与 web/buyer/ 下任意 .js 均可服务（目录前缀 + 存在性判断）。
   // 目录段不含点号、文件名不允许以点开头，杜绝路径穿越；数据文件仍不可访问。
   const featureScript =

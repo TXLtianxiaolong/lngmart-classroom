@@ -8,6 +8,7 @@ import { owns as ownsFulfillment, handle as handleFulfillment } from './fulfillm
 import { owns as ownsSettlement, handle as handleSettlement } from './settlement.js';
 import { owns as ownsDisputes, handle as handleDisputes } from './disputes.js';
 import { owns as ownsReconciliation, handle as handleReconciliation } from './reconciliation.js';
+import { owns as ownsUploads, handle as handleUploads } from './uploads.js';
 
 // 交易模块集中分发器：server/index.js 只挂载一次 dispatchTrading。
 // 后续每个模块只改自己的文件（owns + handle），不再改 index.js / router.js。
@@ -45,6 +46,7 @@ const modules = [
   [ownsSettlement, handleSettlement],
   [ownsDisputes, handleDisputes],
   [ownsReconciliation, handleReconciliation],
+  [ownsUploads, handleUploads],
 ];
 
 export function createTradingRouter(entries = modules) {

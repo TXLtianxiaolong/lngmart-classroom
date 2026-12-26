@@ -1,4 +1,4 @@
-import { button, element, searchableList } from './ui.js';
+import { button, choice, element, formField, searchableList } from './ui.js';
 import { icon } from './icons.js';
 import { editorButton } from './features/catalog-editor.js';
 import {
@@ -58,6 +58,45 @@ function detailLink(route) {
   );
   action.append(icon('arrow', 15));
   return action;
+}
+
+function metering(contract, setupKey, signal) {
+  const form = element('form', undefined, 'panel trade-panel');
+  const select = choice(
+    [
+      { value: 'LOADED_WEIGHT', label: '按装结算' },
+      { value: 'UNLOADED_WEIGHT', label: '按卸结算' },
+    ],
+    '请选择计量约定',
+    'settlementBasis',
+  );
+  select.value = contract.settlementBasis ?? '';
+  const save = button('保存计量约定', 'submit', 'button primary');
+  const result = element('p', '仅影响课堂买家 A 的新订单。已成交订单沿用原约定。', 'trade-note');
+  result.setAttribute('role', 'status');
+  form.append(formField('预置合同 · 计量方式', select), save, result);
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    save.disabled = select.disabled = true;
+    try {
+      const response = await fetch('/api/setup/metering', {
+        method: 'PUT',
+        mode: 'same-origin',
+        redirect: 'error',
+        headers: { Authorization: 'Bearer ' + setupKey, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ settlementBasis: select.value }),
+        signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]),
+      });
+      result.textContent = response.ok
+        ? '已保存。买家刷新报价后按新约定下单。'
+        : (await response.json()).error.message;
+    } catch {
+      result.textContent = '结果未知，请刷新核对。';
+    } finally {
+      save.disabled = select.disabled = false;
+    }
+  });
+  return form;
 }
 
 function directory(routes) {
@@ -215,7 +254,11 @@ async function load() {
       if (route.code) metadata.append(element('code', route.code));
       metadata.hidden = false;
       content.replaceChildren(...details(route, controller.signal));
-    } else content.replaceChildren(directory(data.routeDirectory));
+    } else {
+      content.replaceChildren(directory(data.routeDirectory));
+      if (data.demoContract)
+        content.append(metering(data.demoContract, setupKey, controller.signal));
+    }
   } catch (error) {
     if (controller.signal.aborted) return;
     actions.replaceChildren();

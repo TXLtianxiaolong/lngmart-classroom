@@ -27,7 +27,8 @@ const receipt = {
 async function setup(t, readOnly = false) {
   const dir = mkdtempSync(join(tmpdir(), 'lng-trade-'));
   const dbPath = join(dir, 'test.sqlite');
-  const server = createClassroomServer({ dbPath, readOnly });
+  const setupKey = crypto.randomUUID();
+  const server = createClassroomServer({ dbPath, readOnly, setupKey });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const db = new DatabaseSync(dbPath);
@@ -94,8 +95,45 @@ async function setup(t, readOnly = false) {
       api('ops', { ...payment, orderId, version: 1, amountFen: 40000, paymentNo: 'P02' }, status);
     return { act, current, deliver, topup };
   }
-  return { api, db, dbPath, prepare, place, balance };
+  const configure = (settlementBasis, key = setupKey) =>
+    fetch(origin + '/api/setup/metering', {
+      method: 'PUT',
+      headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ settlementBasis }),
+    });
+  return { api, db, dbPath, prepare, place, balance, configure };
 }
+
+test('仅私有课堂配置可切换计量，旧页须重选，已成交按卸订单不受后续修改影响', async (t) => {
+  const { api, db, prepare, configure, balance } = await setup(t);
+  const order = await prepare();
+  for (const role of ['buyer', 'seller', 'ops'])
+    assert.equal((await configure('UNLOADED_WEIGHT', 'classroom-' + role)).status, 403);
+  assert.equal((await configure('other')).status, 400);
+  db.exec('UPDATE contracts SET settlement_basis=NULL');
+  assert.equal((await api('buyer')).quotes.length, 0);
+  await api('buyer', order, 409);
+  assert.equal((await configure('UNLOADED_WEIGHT')).status, 200);
+  assert.equal((await api('buyer')).quotes[0].settlementBasis, 'UNLOADED_WEIGHT');
+  await api('buyer', order, 409);
+  await api('buyer', { ...order, settlementBasis: 'LOADED_WEIGHT' }, 409);
+  await balance(8000000, 0);
+  const { id: orderId } = await api('buyer', { ...order, settlementBasis: 'UNLOADED_WEIGHT' });
+  assert.equal((await configure('LOADED_WEIGHT')).status, 200);
+  for (const action of ['accept', 'dispatch']) await api('seller', { action, orderId, version: 0 });
+  await api('seller', { action: 'submit', orderId, version: 0, ...receipt });
+  for (const role of ['buyer', 'seller'])
+    await api(role, { action: 'confirm', orderId, version: 1 });
+  for (const role of ['buyer', 'seller', 'ops']) {
+    const data = await api(role);
+    assert.equal(data.orders[0].settlementBasis, 'UNLOADED_WEIGHT');
+    assert.equal(data.orders[0].settledFen, 7960000);
+    assert.equal(data.orders[0].requestId, role === 'buyer' ? order.requestId : undefined);
+  }
+  await balance(40000, 0);
+  const ro = await setup(t, true);
+  assert.equal((await ro.configure('UNLOADED_WEIGHT')).status, 403);
+});
 
 test('交易身份、只读实例、格式及金额边界', async (t) => {
   const { api, balance } = await setup(t);

@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { readAudit, reverseDeposit } from './audit.js';
+import { bindProofs } from './proofs.js';
 
 export function initTrade(db) {
   db.exec(`
@@ -97,13 +99,13 @@ function quotes(db, { role, subjectId }, selection = null) {
   const today = new Date(now.getTime() + 8 * 3600000).toISOString().slice(0, 10);
   return db
     .prepare(
-      `SELECT ${fields},s.seller_id AS sellerId,d.name AS addressName,d.id AS addressId,
+      `SELECT ${fields},c.settlement_basis AS settlementBasis,s.seller_id AS sellerId,d.name AS addressName,d.id AS addressId,
     r.freight_fen_per_ton AS freightFenPerTon,q.priceFenPerTon+r.freight_fen_per_ton AS deliveredFenPerTon
     FROM trade_quotes q JOIN source_sites s ON s.id=q.sourceId
     JOIN routes r ON r.source_site_id=s.id JOIN delivery_addresses d ON d.id=r.delivery_address_id
     JOIN buyers b ON b.id=d.buyer_id JOIN contracts c ON c.buyer_id=b.id AND c.seller_id=s.seller_id
     WHERE b.id=? AND b.status='APPROVED' AND d.status='APPROVED' AND s.status='ENABLED' AND r.status='ENABLED'
-    AND c.status='ACTIVE' AND c.settlement_basis='LOADED_WEIGHT' AND date(c.expires_at,'+0 days')=c.expires_at
+    AND c.status='ACTIVE' AND c.settlement_basis IN ('LOADED_WEIGHT','UNLOADED_WEIGHT') AND date(c.expires_at,'+0 days')=c.expires_at
     AND c.expires_at>=? AND q.expiresAt>? AND q.priceFenPerTon<=9007199254740991-r.freight_fen_per_ton
     ${selectQuote} ORDER BY q.rowid DESC`,
     )
@@ -135,9 +137,9 @@ function readSnapshot(db, identity) {
     role === 'ops' ? '' : role === 'buyer' ? 'WHERE o.buyerId=?' : 'WHERE o.sellerId=?';
   const orders = db
     .prepare(
-      `SELECT o.id,o.buyerId,b.name AS buyerName,o.sourceName,o.addressName,o.quoteId,
+      `SELECT o.id,${role === 'buyer' ? 'o.requestId,' : ''}m.settlementBasis,o.buyerId,b.name AS buyerName,o.sourceName,o.addressName,o.quoteId,
     o.weightKg,o.arrivalAt,o.deliveredFenPerTon,o.estimatedFen,o.reservedFen,o.status,o.cancelBy,o.version,o.settledFen
-    FROM trade_orders o JOIN buyers b ON b.id=o.buyerId ${filter} ORDER BY o.rowid DESC`,
+    FROM trade_orders o JOIN order_metering m ON m.orderId=o.id JOIN buyers b ON b.id=o.buyerId ${filter} ORDER BY o.rowid DESC`,
     )
     .all(...(role === 'ops' ? [] : [subjectId]));
   // 运营以确认版本核账，不需要查看原始交货凭证与退回说明。
@@ -158,6 +160,7 @@ function readSnapshot(db, identity) {
   if (role === 'ops')
     return {
       orders,
+      audit: readAudit(db),
       ledger: db
         .prepare(
           'SELECT l.*,b.name AS buyerName FROM trade_ledger l JOIN buyers b ON b.id=l.buyerId ORDER BY l.rowid DESC',
@@ -268,6 +271,7 @@ function place(db, identity, body) {
   allow(identity.role === 'buyer');
   fields(body, [
     'requestId',
+    'settlementBasis',
     'quoteId',
     'addressId',
     'deliveredFenPerTon',
@@ -287,6 +291,12 @@ function place(db, identity, body) {
   positive(body.deliveredFenPerTon, '到站价（分/吨）');
   const [quote] = quotes(db, identity, { quoteId, addressId });
   if (!quote) fail('报价、合同或线路不可用，请刷新后重新选择。', 'QUOTE_UNAVAILABLE');
+  // Old clients only support loaded weight. Never silently change their basis.
+  if (
+    (body.settlementBasis === undefined ? 'LOADED_WEIGHT' : body.settlementBasis) !==
+    quote.settlementBasis
+  )
+    fail('合同计量约定已变，请刷新报价并重新确认。', 'BASIS_CHANGED');
   const estimatedFen = amount(quote.deliveredFenPerTon, weightKg);
   if (quote.deliveredFenPerTon !== body.deliveredFenPerTon)
     fail(
@@ -315,6 +325,10 @@ function place(db, identity, body) {
     quote.deliveredFenPerTon,
     estimatedFen,
   );
+  db.prepare('INSERT INTO order_metering(orderId,settlementBasis) VALUES(?,?)').run(
+    id,
+    quote.settlementBasis,
+  );
   post(db, buyerId, '冻结', estimatedFen, { id });
   return { id };
 }
@@ -334,8 +348,12 @@ function submit(db, order, body) {
     unloadedKg,
     field(body.loadProof, '装货凭证'),
     field(body.unloadProof, '卸货凭证'),
-    amount(order.deliveredFenPerTon, loadedKg),
+    amount(
+      order.deliveredFenPerTon,
+      order.settlementBasis === 'UNLOADED_WEIGHT' ? unloadedKg : loadedKg,
+    ),
   );
+  bindProofs(db, order, body);
   order.status = '待买家确认';
 }
 
@@ -382,13 +400,15 @@ function progress(db, { role, subjectId }, body) {
   allow(role === 'seller' || (role === 'buyer' && !sellerOnly.includes(action)));
   const extra =
     action === 'submit'
-      ? ['trip', 'loadedKg', 'unloadedKg', 'loadProof', 'unloadProof']
+      ? ['trip', 'loadedKg', 'unloadedKg', 'loadProof', 'unloadProof', 'loadFileId', 'unloadFileId']
       : action === 'return'
         ? ['reason']
         : [];
   fields(body, ['orderId', 'version', ...extra]);
   const order = db
-    .prepare('SELECT * FROM trade_orders WHERE id=?')
+    .prepare(
+      'SELECT o.*,m.settlementBasis FROM trade_orders o JOIN order_metering m ON o.id=m.orderId WHERE o.id=?',
+    )
     .get(field(body.orderId, '订单号'));
   allow(order && (role === 'seller' ? order.sellerId : order.buyerId) === subjectId);
   if (!Number.isSafeInteger(body.version) || body.version < 0)
@@ -449,6 +469,10 @@ export function trade(db, identity, body) {
       return publish(db, identity, body);
     case 'deposit':
       return deposit(db, identity, body);
+    case 'reverse':
+      fields(body, ['paymentNo', 'reason']);
+      allow(identity.role === 'ops');
+      return reverseDeposit(db, identity, body);
     case 'order':
       return place(db, identity, body);
     default:

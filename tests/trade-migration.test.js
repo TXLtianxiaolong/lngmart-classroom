@@ -6,6 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 
 import { classroomSchemaVersion, openClassroomDatabase } from '../server/database.js';
+import { initTrade } from '../server/trade.js';
 
 function using(db, inspect) {
   try {
@@ -146,6 +147,34 @@ test('旧交易结构正确但历史报价引用缺失货源时回滚，不删�
       0,
     );
   });
+});
+
+test('v4 存量订单按原按装约定升级，不套用后来更改的合同，重启不重复写入', (t) => {
+  const path = versionThree(t);
+  using(new DatabaseSync(path), (db) => {
+    initTrade(db);
+    db.exec(`INSERT INTO delivery_addresses(id,buyer_id,name,address,status) VALUES('d','b','收货站','地址','APPROVED');
+    INSERT INTO trade_quotes VALUES ('q','site',380000,'2099-01-01T00:00:00.000Z');
+    INSERT INTO trade_orders(id,requestId,buyerId,sellerId,quoteId,addressId,sourceName,addressName,weightKg,arrivalAt,deliveredFenPerTon,estimatedFen,reservedFen)
+    VALUES('old','r','b','s','q','d','旧货源','收货站',1000,'2099-01-01T00:00:00.000Z',3000,3000,3000);
+    UPDATE contracts SET settlement_basis='UNLOADED_WEIGHT';
+    PRAGMA user_version=4;`);
+  });
+  for (let i = 0; i < 2; i++)
+    using(openClassroomDatabase(path), (db) => {
+      assert.deepEqual(
+        db
+          .prepare('SELECT settlementBasis FROM order_metering')
+          .all()
+          .map((r) => r.settlementBasis),
+        ['LOADED_WEIGHT'],
+      );
+      assert.equal(
+        db.prepare('SELECT settlement_basis FROM contracts').get().settlement_basis,
+        'UNLOADED_WEIGHT',
+      );
+      assert.equal(db.prepare('SELECT reservedFen FROM trade_orders').get().reservedFen, 3000);
+    });
 });
 
 test('遇到高于当前应用的数据库版本时拒绝启动，不改写原版本', (t) => {

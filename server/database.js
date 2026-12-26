@@ -5,9 +5,11 @@ import { fileURLToPath } from 'node:url';
 
 import { addLocationDirectories } from './migrations/002-location-directories.js';
 import { initTrade } from './trade.js';
+import { initProofs } from './proofs.js';
+import { initAudit } from './audit.js';
 
 const defaultDbPath = fileURLToPath(new URL('../data/classroom.sqlite', import.meta.url));
-export const classroomSchemaVersion = 4;
+export const classroomSchemaVersion = 5;
 
 function insertFoundationSeed(db, { buyer, seller, ops, identities, contract, account }) {
   db.prepare('INSERT INTO buyers (id, name, status) VALUES (?, ?, ?)').run(
@@ -122,6 +124,16 @@ function initializeDatabase(db) {
         ).run(settlementBasis, id, buyerId, sellerId);
       }
       if (version < 4) addTradeSchema(db);
+      if (version < 5) {
+        // All pre-v5 orders used loaded weight, even if today's contract differs.
+        db.exec(`CREATE TABLE order_metering (
+          orderId TEXT PRIMARY KEY REFERENCES trade_orders(id),
+          settlementBasis TEXT NOT NULL CHECK(settlementBasis IN ('LOADED_WEIGHT','UNLOADED_WEIGHT'))
+        ) STRICT;
+        INSERT INTO order_metering SELECT id,'LOADED_WEIGHT' FROM trade_orders;`);
+        initAudit(db);
+        initProofs(db);
+      }
       db.exec(`PRAGMA user_version = ${classroomSchemaVersion}`);
     }
     db.exec('COMMIT');

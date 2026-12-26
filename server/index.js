@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 import { CatalogError, readBody, setupSeller, writeCatalog } from './catalog.js';
 import { trade, readTrade } from './trade.js';
+import { handleProofs } from './proofs.js';
 import { findIdentity, readBootstrap, readSetup } from './bootstrap.js';
 import { openClassroomDatabase } from './database.js';
 import { createGeocoder } from './geocode.js';
@@ -47,6 +48,9 @@ const staticFiles = new Map([
     'setup.js',
     'buyer/app.js',
     'buyer/trade.js',
+    'buyer/order-recovery.js',
+    'audit.js',
+    'proofs.js',
     'buyer/quote-expiry.js',
     'delivery.js',
     'buyer/profile.js',
@@ -110,23 +114,53 @@ async function handleTrade(db, request, response, settings) {
 async function handleRequest(db, request, response, settings) {
   const path = request.url?.split('?', 1)[0];
   if (path === '/api/trade') return handleTrade(db, request, response, settings);
+  if (path === '/api/proofs' || path.startsWith('/api/proofs/'))
+    return handleProofs(db, request, response, settings);
   const catalog = /^\/api\/(delivery-addresses|source-sites|routes)(?:\/([a-zA-Z0-9_-]+))?$/.exec(
     path,
   );
   if (catalog && settings.readOnly) {
     return sendError(response, 403, 'READ_ONLY', '当前实例仅供查看。');
   }
-  const setup = path === '/api/setup' || catalog?.[1] === 'routes';
+  const setup =
+    path === '/api/setup' || path === '/api/setup/metering' || catalog?.[1] === 'routes';
   if (
     setup &&
     (!settings.setupKey || request.headers.authorization !== 'Bearer ' + settings.setupKey)
   ) {
     return sendError(response, 403, 'FORBIDDEN', '请从当前服务的启动终端重新打开课堂配置链接。');
   }
+  if (path === '/api/setup/metering') {
+    if (request.method !== 'PUT')
+      return sendError(response, 405, 'METHOD_NOT_ALLOWED', '此地址只支持 PUT。', { Allow: 'PUT' });
+    try {
+      const body = await readBody(request);
+      if (
+        !['LOADED_WEIGHT', 'UNLOADED_WEIGHT'].includes(body?.settlementBasis) ||
+        Object.keys(body).length !== 1
+      )
+        return sendError(response, 400, 'INVALID_INPUT', '请选择按装或按卸结算。');
+      const updated = db
+        .prepare(
+          "UPDATE contracts SET settlement_basis=? WHERE id='contract-01' AND seller_id=? AND buyer_id='buyer-01'",
+        )
+        .run(body.settlementBasis, setupSeller);
+      if (!updated.changes) return sendError(response, 404, 'NOT_FOUND', '找不到预置合同。');
+      return sendJson(response, 200, { settlementBasis: body.settlementBasis });
+    } catch (error) {
+      if (!(error instanceof CatalogError)) throw error;
+      return sendError(response, error.status, error.code, error.message);
+    }
+  }
   if (path === '/api/setup') {
     if (request.method !== 'GET')
       return sendError(response, 405, 'METHOD_NOT_ALLOWED', '此地址只支持 GET。', { Allow: 'GET' });
-    return sendJson(response, 200, readSetup(db, setupSeller));
+    const contract = db
+      .prepare(
+        "SELECT settlement_basis AS settlementBasis FROM contracts WHERE id='contract-01' AND seller_id=? AND buyer_id='buyer-01'",
+      )
+      .get(setupSeller);
+    return sendJson(response, 200, { ...readSetup(db, setupSeller), demoContract: contract });
   }
   if (catalog) {
     const [, resource, id] = catalog;

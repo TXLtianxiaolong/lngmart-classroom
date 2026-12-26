@@ -1,4 +1,6 @@
 import { button, choice, element, formField, formatYuan, searchableList } from './ui.js';
+import { auditPanel } from './audit.js';
+import { proofEditor, proofLinks } from './proofs.js';
 
 async function trade(options, payload) {
   const response = await fetch(
@@ -172,8 +174,9 @@ function ledgerList(ledger, label) {
   });
 }
 
-export async function showLedger(data, options) {
-  return ledgerList((await trade(options)).ledger, '全部流水');
+export async function showLedger(data, options, record, reload) {
+  const snapshot = await trade(options);
+  return [auditPanel(snapshot, options, reload), ...ledgerList(snapshot.ledger, '全部流水')];
 }
 
 export async function showDeposits({ accounts }, options, record, reload) {
@@ -252,7 +255,8 @@ export async function showDeposits({ accounts }, options, record, reload) {
   ];
 }
 
-function recordDetails(r, current) {
+function recordDetails(r, current, order) {
+  const byUnload = order.settlementBasis === 'UNLOADED_WEIGHT';
   const details = element('details', undefined, 'trade-record');
   details.open = current;
   const state = r.reason
@@ -276,16 +280,26 @@ function recordDetails(r, current) {
         r.unloadedKg / 1000 +
         ' 吨',
     ),
-    element('p', '合同计量：按装结算 · 结算量 ' + r.loadedKg / 1000 + ' 吨'),
+    element(
+      'p',
+      '合同计量：' +
+        (byUnload ? '按卸' : '按装') +
+        '结算 · 结算量 ' +
+        (byUnload ? r.unloadedKg : r.loadedKg) / 1000 +
+        ' 吨',
+    ),
     element('p', '装货凭证原件：' + r.loadProof),
     element('p', '卸货凭证原件：' + r.unloadProof),
   );
   if (r.reason) details.append(element('p', '退回原因：' + r.reason, 'trade-warning'));
+  proofLinks(details, order.id, r.version, 'seller');
   return details;
 }
 
 function orderPanel(order, options, reload) {
   const { id, version, status, cancelBy, records } = order;
+  const byUnload = order.settlementBasis === 'UNLOADED_WEIGHT';
+  const basis = byUnload ? '按卸结算' : '按装结算';
   const box = panel(
     order.sourceName + ' → ' + order.addressName,
     order.buyerName + ' · ' + id + ' · 要求到站 ' + dateTime(order.arrivalAt),
@@ -305,7 +319,7 @@ function orderPanel(order, options, reload) {
   box.append(stats);
   const latest = records.find((r) => r.version === version);
   for (const r of [...records].sort((a, b) => b.version - a.version))
-    box.append(recordDetails(r, r === latest));
+    box.append(recordDetails(r, r === latest, order));
   const actionForm = (actions, fields = [], extra = () => ({})) =>
     editor(options, reload, fields, actions, (values) => ({
       orderId: id,
@@ -338,7 +352,11 @@ function orderPanel(order, options, reload) {
     );
   } else if (['待更正', '履约中'].includes(status)) {
     box.append(
-      element('p', '按装结算，实装量即结算量。请按订单号与车次核对两地原件。', 'trade-note'),
+      element(
+        'p',
+        basis + '，以' + (byUnload ? '实收量' : '实装量') + '为准。请按订单号与车次核对两地原件。',
+        'trade-note',
+      ),
       actionForm(
         [['submit', latest ? '重提交货资料' : '提交交货资料']],
         [
@@ -354,9 +372,12 @@ function orderPanel(order, options, reload) {
           unloadedKg: units(values.unloaded, 3),
           loadProof: values.loadProof.trim(),
           unloadProof: values.unloadProof.trim(),
+          ...(values.loadFileId ? { loadFileId: values.loadFileId } : {}),
+          ...(values.unloadFileId ? { unloadFileId: values.unloadFileId } : {}),
         }),
       ),
     );
+    proofEditor(box.querySelector('form'), order, options);
   } else if (status === '待卖家确认') {
     const correction = element('details', undefined, 'trade-record');
     correction.append(
@@ -368,8 +389,9 @@ function orderPanel(order, options, reload) {
     box.append(
       element(
         'strong',
-        '按装结算 · ' +
-          latest.loadedKg / 1000 +
+        basis +
+          ' · ' +
+          (byUnload ? latest.unloadedKg : latest.loadedKg) / 1000 +
           ' 吨 · 应收 ' +
           formatYuan(latest.amountFen) +
           ' 元',
@@ -378,7 +400,7 @@ function orderPanel(order, options, reload) {
       correction,
     );
   } else if (status === '已完成') {
-    box.append(element('strong', '按装结算 · 已扣款 ' + formatYuan(order.settledFen) + ' 元'));
+    box.append(element('strong', basis + ' · 已扣款 ' + formatYuan(order.settledFen) + ' 元'));
   } else if (status === '已拒单' || status === '已取消') {
     box.append(element('p', '本单已解冻，未扣款。', 'trade-note'));
   }

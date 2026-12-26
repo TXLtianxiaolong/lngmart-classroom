@@ -3,6 +3,7 @@
 // 页面操作用真实点击；截图存 docs/verification/add-ops-console-trading/。
 // 课堂基准：到账 80,000 → 冻结 80,000 → 按装 DEDUCT 80,000 后三值全 0、I1/I2/I3 通过。
 // 对账差额标红用例：以外部 SQLite 连接临时改账户 total_fen 构造差额（仅验证造数，随后复原）。
+import { Buffer } from 'node:buffer';
 import console from 'node:console';
 import process from 'node:process';
 import { mkdir, readFile, rm } from 'node:fs/promises';
@@ -11,7 +12,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { withServer, launchBrowser, capture } from './ui-verify.js';
 
-/* global document -- Playwright waitForFunction/evaluate 回调在浏览器内执行 */
+/* global document, fetch -- document 供浏览器内回调；fetch 为 Node 全局（上传凭证读回核对） */
 
 const dir = 'docs/verification/add-ops-console-trading';
 const results = [];
@@ -24,6 +25,7 @@ function check(ok, label) {
 }
 
 async function shoot(page, name) {
+  await page.waitForTimeout(900); // 等 entrance 级联与 countUp 稳定后再截图
   shots.push(...(await capture(page, dir, name)));
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.waitForTimeout(120);
@@ -346,6 +348,27 @@ try {
       await page.goto(origin + '/?page=ops-accounts', { waitUntil: 'networkidle' });
       await waitText(page, '账户明细');
       await shoot(page, 'ops-accounts-list');
+
+      // UX 重做：安心条（人话标题 + 小字上下文，公式术语下沉明细表）
+      await waitText(page, '账实相符 · 对账通过');
+      await waitText(page, '笔流水已逐笔重放');
+      await waitText(page, '最后对账');
+      const assureText = await page.locator('.ops-assure').innerText();
+      check(!/I1|I2|I3/.test(assureText), '安心条不含 I1/I2/I3 公式术语');
+      check(
+        !/0\.00/.test(assureText.split('\n')[0]),
+        '安心条标题不摆大号金额（金额只在小字上下文）',
+      );
+      await waitText(page, '需要关注');
+      check(
+        (await page.locator('.ops-att').count()) === 3,
+        '「需要关注」三张异常卡（停滞/争议/差额）',
+      );
+      check(
+        (await page.locator('.ops-att[data-attention="diffs"] .av').innerText()) === '0',
+        '差额异常卡为 0（账实一致）',
+      );
+      await shoot(page, 'ops-accounts-assurance');
       await page.getByRole('button', { name: '停用课堂买家 A 账户' }).click();
       await waitText(page, '停用账户 · 课堂买家 A');
       await page.getByRole('button', { name: '确认停用' }).click();
@@ -428,6 +451,13 @@ try {
       adjustTotalFen(dbPath, 10000);
       await page.getByRole('button', { name: '读取对账' }).click();
       await waitText(page, '账实不一致');
+      await waitText(page, '账实不符 · 需要处理');
+      await waitText(page, '总余额与流水重算相差 100.00 元');
+      check((await page.locator('.ops-assure.bad').count()) === 1, '差额时安心条转红「账实不符」');
+      check(
+        (await page.locator('.ops-att.bad[data-attention="diffs"]').count()) === 1,
+        '差额异常卡标红、点击可定位明细',
+      );
       const reconBad = await expectApi(
         await api('ops', 'GET', '/api/reconciliation?buyerId=buyer-01'),
         '构造差额对账',
@@ -444,7 +474,8 @@ try {
       adjustTotalFen(dbPath, -10000);
       await page.getByRole('button', { name: '读取对账' }).click();
       await waitText(page, '对账通过');
-      check(true, '复原差额后对账恢复通过');
+      await waitText(page, '账实相符 · 对账通过');
+      check(true, '复原差额后对账恢复通过、安心条回绿');
 
       // CSV 导出与页面/API 同源一致
       const [csvDownload] = await Promise.all([
@@ -570,13 +601,36 @@ try {
       await shoot(page, 'ops-ledger-adjust-category');
 
       await page.locator('select[name="reasonCategory"]').selectOption('TICKET_ERROR');
-      await page.locator('input[name="evidenceRef"]').fill('photos/arbitration-o2.jpg');
+      await page.getByRole('button', { name: '提交裁决' }).click();
+      await waitText(page, '必须附凭证引用');
+
+      // 真实上传：文件选择 → POST /api/uploads → ref 自动填入凭证引用
+      const pngBytes = Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+        'base64',
+      );
+      await page.locator('.ops-upload input[type="file"]').setInputFiles({
+        name: 'arbitration-o2.png',
+        mimeType: 'image/png',
+        buffer: pngBytes,
+      });
+      await page.waitForFunction(
+        () => document.querySelector('input[name="evidenceRef"]')?.value.startsWith('/uploads/'),
+        undefined,
+        { timeout: 20000 },
+      );
+      const uploadedRef = await page.locator('input[name="evidenceRef"]').inputValue();
+      const uploadedImage = await fetch(origin + uploadedRef);
+      check(uploadedImage.status === 200, '上传凭证可经 GET /uploads/<file> 读回（真实落盘）');
+      check((await page.locator('.lv-thumb img').count()) === 1, '上传后凭证缩略图可见');
+      await shoot(page, 'ops-ledger-evidence-upload');
       await page
         .locator('textarea[name="resolutionNote"]')
         .fill('复磅核实卸货磅单差错，复核量取 19.95 吨。');
       await page.getByRole('button', { name: '提交裁决' }).click();
       await waitText(page, '裁决完成');
       await waitText(page, '裁决结果（买卖双方可见）');
+      await waitText(page, uploadedRef);
       await shoot(page, 'ops-ledger-resolved');
       const o2Detail = await expectApi(
         await api('ops', 'GET', '/api/orders/' + o2.id),
@@ -587,6 +641,11 @@ try {
           o2Detail.order.settlementKg === 19950 &&
           o2Detail.order.settlementSource === 'ADJUDICATED',
         '裁决后回待买家确认、复核量 19,950 kg、口径 ADJUDICATED',
+      );
+      const resolveEvent = o2Detail.events.find((event) => event.action === 'RESOLVE');
+      check(
+        resolveEvent?.detail?.evidenceRef === uploadedRef,
+        '上传凭证引用写入 RESOLVE 事件留痕（服务端持久化）',
       );
       for (const role of ['buyer', 'seller']) {
         const view = await expectApi(
@@ -693,6 +752,22 @@ try {
         '买家确认收货 O5',
       );
 
+      // UX 重做：账户页「需要关注」停滞卡计数 + 点击直达处置
+      await page.goto(origin + '/?page=ops-accounts', { waitUntil: 'networkidle' });
+      await waitText(page, '需要关注');
+      await page.waitForFunction(
+        () => document.querySelector('.ops-att[data-attention="stalled"] .av')?.textContent === '2',
+        undefined,
+        { timeout: 20000 },
+      );
+      await waitText(page, '待买家确认 1 · 待卖家确认 1');
+      check(true, '异常卡停滞订单计数 2（o4 待买家确认 / o5 待卖家确认）');
+      await shoot(page, 'ops-accounts-attention-stalled');
+      await page.locator('.ops-att[data-attention="stalled"]').click();
+      await page.waitForURL((url) => url.searchParams.get('page') === 'ops-ledger');
+      await waitText(page, '停滞订单处置');
+      check(true, '异常卡点击直达流水页停滞处置');
+
       await page.goto(origin + '/?page=ops-ledger', { waitUntil: 'networkidle' });
       await waitText(page, '停滞订单处置');
       await waitText(page, o4.orderNo);
@@ -798,6 +873,13 @@ try {
         '全程对账通过：总余额 200 元（O2 复核差额）、冻结 0、可用 200 元',
       );
       await shoot(page, 'ops-accounts-reconciliation-final');
+
+      // 重新对账（withLoading 旋转反馈）→ toast + 安心条保持最新结论
+      await page.getByRole('button', { name: '重新对账' }).click();
+      await waitText(page, '对账已刷新');
+      await waitText(page, '账实相符 · 对账通过');
+      check(true, '重新对账（withLoading）刷新安心条并 toast 反馈');
+      await shoot(page, 'ops-accounts-recheck');
 
       await page.getByRole('link', { name: '卖家后台' }).click();
       await waitText(page, '货源地');

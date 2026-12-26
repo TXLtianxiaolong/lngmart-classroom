@@ -3,6 +3,8 @@
 // 争议裁决工作台（双方证据并列、默认口径量只读、KEEP/ADJUST 区间提示、
 // 偏离默认必选类别+凭证引用+履约版本、自提仅 KEEP）；
 // 停滞订单列表（服务端派生停滞时长）+ 代确认/强制结算（二次确认、事件留痕可回查）。
+// UX 重做（获批 A 版）：裁决凭证真实上传（attachDropzone → /api/uploads → ref）、
+// ambient 淡背景 + entrance 级联 + 卡片悬浮 + 成功 toast。
 import { button, choice, dataTable, element, formField, settlementBasisLabel } from '../ui.js';
 import { dateLabel } from './location-display.js';
 import {
@@ -27,6 +29,7 @@ import {
   tonsLabel,
   yuanLabel,
 } from './seller-shared.js';
+import { ambient, attachDropzone, entrance, toast } from './living.js';
 import {
   accountTrio,
   downloadLedgerCsv,
@@ -50,6 +53,7 @@ function defaultSettlementKg(detail) {
 
 export async function showOpsLedger(data, options) {
   opsStyles();
+  ambient();
   const root = element('div', undefined, 'seller-stack ops-stack');
   const buyersById = new Map(data.buyers.map((buyer) => [buyer.id, buyer]));
   const accountBuyers = data.buyers.filter((buyer) => buyer.accountId);
@@ -248,14 +252,14 @@ export async function showOpsLedger(data, options) {
     );
   }
 
-  function resolutionResultCard(dispute, orderNo) {
+  function resolutionResultCard(dispute, orderNo, submittedEvidenceRef = null) {
     const card = sectionCard('裁决结果（买卖双方可见） · ' + orderNo, 'check');
     card.append(
       fieldPairs([
         ['裁决', dispute.resolution === 'KEEP' ? 'KEEP 维持合同口径量' : 'ADJUST 调整复核结算量'],
         ['复核结算量（吨）', tonsLabel(dispute.resolvedSettlementKg)],
         ['理由类别', reasonCategoryLabels[dispute.reasonCategory] ?? '—'],
-        ['凭证引用', dispute.evidenceRef ?? '—'],
+        ['凭证引用', dispute.evidenceRef ?? submittedEvidenceRef ?? '—'],
         ['裁决说明', dispute.resolutionNote ?? '—'],
         ['引用履约版本', 'v' + dispute.fulfillmentVersion],
         ['裁决时间', dateLabel(dispute.resolvedAt)],
@@ -362,8 +366,9 @@ export async function showOpsLedger(data, options) {
         );
         workbenchHost.replaceChildren(
           notice('裁决完成：订单回待买家确认，裁决理由买卖双方可见。', 'success'),
-          resolutionResultCard(result.dispute, order.orderNo),
+          resolutionResultCard(result.dispute, order.orderNo, values.evidenceRef || null),
         );
+        toast('裁决完成，订单回待买家确认。');
         await reloadOrders();
       },
     });
@@ -415,9 +420,74 @@ export async function showOpsLedger(data, options) {
     const evidenceInput = element('input');
     Object.assign(evidenceInput, {
       name: 'evidenceRef',
-      placeholder: '如 photos/arbitration-01.jpg',
+      placeholder: '上传图片自动填入，或手填如 photos/arbitration-01.jpg',
       maxLength: 120,
     });
+
+    // 真实凭证上传：attachDropzone → POST /api/uploads → ref 自动填入凭证引用。
+    const uploadField = element('div', undefined, 'form-field ops-upload');
+    uploadField.append(element('span', '上传凭证图片（真实上传，自动填入引用）', 'field-label'));
+    const drop = element('div', undefined, 'lv-drop');
+    drop.append(
+      element('div', '⬆', 'ic'),
+      element('div', '点击或拖拽上传裁决凭证', 't'),
+      element('div', '支持 JPG / PNG / WebP，单张 ≤ 5MB', 's'),
+    );
+    const fileInput = element('input');
+    fileInput.type = 'file';
+    fileInput.accept = 'image/jpeg,image/png,image/webp';
+    fileInput.hidden = true;
+    fileInput.setAttribute('aria-label', '上传裁决凭证图片');
+    const thumbs = element('div', undefined, 'lv-thumbs');
+    const dropTitle = drop.querySelector('.t');
+    async function uploadEvidence(files) {
+      const file = files[0];
+      if (!file) return;
+      if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+        toast('仅支持 JPG / PNG / WebP 图片。', 'err');
+        return;
+      }
+      if (file.size > 5 * 1024 * 1024) {
+        toast('图片不能超过 5MB。', 'err');
+        return;
+      }
+      dropTitle.textContent = '上传中…';
+      try {
+        const dataUrl = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = () => reject(new Error('读取图片失败，请重试。'));
+          reader.readAsDataURL(file);
+        });
+        const reply = await requestJson('/api/uploads', options, {
+          method: 'POST',
+          body: { name: file.name, type: file.type, dataBase64: String(dataUrl).split(',')[1] },
+        });
+        evidenceInput.value = reply.ref;
+        const thumb = element('div', undefined, 'lv-thumb');
+        const img = element('img');
+        img.src = reply.url;
+        img.alt = file.name;
+        const remove = element('span', '×', 'x');
+        remove.setAttribute('role', 'button');
+        remove.setAttribute('aria-label', '移除已上传凭证');
+        remove.addEventListener('click', () => {
+          evidenceInput.value = '';
+          thumbs.replaceChildren();
+        });
+        thumb.append(img, remove);
+        thumbs.replaceChildren(thumb);
+        toast('凭证已上传，引用已自动填入。');
+      } catch (problem) {
+        toast(problem.message, 'err');
+      } finally {
+        dropTitle.textContent = '点击或拖拽上传裁决凭证';
+        fileInput.value = '';
+      }
+    }
+    attachDropzone(drop, { input: fileInput, onFiles: uploadEvidence });
+    fileInput.addEventListener('change', () => uploadEvidence([...fileInput.files]));
+    uploadField.append(drop, fileInput, thumbs);
     const versionSelect = element('select');
     versionSelect.name = 'fulfillmentVersion';
     versionSelect.required = true;
@@ -442,6 +512,7 @@ export async function showOpsLedger(data, options) {
       adjustField,
       formField('理由类别（偏离默认必选）', categorySelect),
       formField('凭证引用（偏离默认必填）', evidenceInput),
+      uploadField,
       formField('引用履约版本', versionSelect),
       formField('裁决说明（选填，买卖双方可见）', noteInput, {
         name: 'resolutionNote',
@@ -474,6 +545,7 @@ export async function showOpsLedger(data, options) {
     formCard.append(defaultField, form);
     wrap.append(formCard);
     workbenchHost.replaceChildren(wrap);
+    entrance([evidenceCard, formCard], { stagger: 80, delay: 40 });
   }
 
   // ---------- 3.3 停滞订单列表 + 代确认 / 强制结算 ----------
@@ -573,6 +645,7 @@ export async function showOpsLedger(data, options) {
           },
         );
         await reloadOrders();
+        toast('代确认完成，事件已留痕。');
         await showOrderTrace(
           order.id,
           '代确认完成：PROXY_CONFIRM 事件已留痕，订单进入待卖家确认。',
@@ -625,6 +698,7 @@ export async function showOpsLedger(data, options) {
           },
         );
         await reloadOrders();
+        toast('强制结算完成，事件已留痕。');
         await showOrderTrace(
           order.id,
           capToggle.checked
@@ -677,7 +751,9 @@ export async function showOpsLedger(data, options) {
     await reloadStalled();
   }
 
+  for (const card of [queryCard, disputeCard, stalledCard]) card.classList.add('lv-lift');
   root.append(queryCard, disputeCard, stalledCard);
+  entrance([queryCard, disputeCard, stalledCard], { stagger: 80, delay: 60 });
   try {
     await reloadOrders();
   } catch (problem) {

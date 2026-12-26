@@ -16,3 +16,10 @@
 
 - [x] 3.1 profile 增加账户三值、在途冻结明细、合同摘要只读；与运营端数值一致。
 - [x] 3.2 四类标记（超差/封签异常/待补款/arrival_overdue）文字+颜色齐备；空态/错误/重试/刷新读回/角色切换清数据逐项点验。按 §8 记录角色、浏览器、视口（桌面+390px）、用例与结果，截图交同伴复核；运行 `pnpm check`。
+
+## 4. UX 重做（对齐获批预览 live-a2，活服务于「看清、记住、放心」）
+
+- [x] 4.1 查价页静态行情速览条（最低到站价/可选报价数/可供总量/可用余额，countUp 后停住不走马灯）+「今日优选」hero（最低到站价 + 比次低省 X + chips + 去下单）；最优卡稳定高亮 + 脉搏点。验收：quotes-*.png + 脚本断言。
+- [x] 4.2 智能默认（默认收货站/默认 20 吨/默认到站时间）；下单确认 withLoading 防重复；车牌/手机号即时校验（与服务端同式）+ 服务端 422 展示。
+- [x] 4.3 卸货验封真实上传：attachDropzone + FileReader → POST /api/uploads → ref 提交 + 缩略图预览；缺照片/异常缺说明拦截；GET /uploads 读回 200。验收：order-unload-abnormal-*.png。
+- [x] 4.4 空态吉祥物、entrance 级联、ambient 呼吸背景、toast 反馈、时间线事件时间与当前步脉搏点；profile 三值 countUp。复跑 node scripts/verify-buyer-h5.mjs（70 项通过）。

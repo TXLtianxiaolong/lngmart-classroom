@@ -2,6 +2,7 @@
 // 登记表单（金额元→整数分）+ 疑似重复警示确认流 + 冲正弹窗（理由必填、
 // 展示原单金额与可用余额、不足错误文案）+ 按付款单号查回 + 最近登记列表（含冲正关联）。
 // 最近登记从各企业流水（DEPOSIT/REVERSAL）同源读回，刷新后仍以 SQLite 为准。
+// UX 重做（获批 A 版）：ambient 淡背景 + entrance 级联 + 卡片悬浮 + 成功 toast。
 import { button, choice, dataTable, element, formField } from '../ui.js';
 import { dateLabel } from './location-display.js';
 import {
@@ -16,6 +17,7 @@ import {
   showFormError,
   yuanLabel,
 } from './seller-shared.js';
+import { ambient, entrance, toast } from './living.js';
 import { accountTrio, confirmAsync, ledgerTable, opsStyles, reasonDialog } from './ops-shared.js';
 
 function textField(name, label, placeholder, options = {}) {
@@ -52,6 +54,7 @@ function reversalPairs(reversal) {
 
 export async function showOpsDeposits(data, options) {
   opsStyles();
+  ambient();
   const root = element('div', undefined, 'seller-stack ops-stack');
   const buyersById = new Map(data.buyers.map((buyer) => [buyer.id, buyer]));
   const accountBuyers = data.buyers.filter((buyer) => buyer.accountId);
@@ -270,6 +273,7 @@ export async function showOpsDeposits(data, options) {
           { method: 'POST', body: { reason } },
         );
         renderDepositResult(result, '冲正完成：余额已复原，原流水与冲正流水均可查。');
+        toast('冲正完成，余额已复原。');
         await reloadRecent();
       },
     });
@@ -334,6 +338,7 @@ export async function showOpsDeposits(data, options) {
           ? '该单号已登记（幂等重放）：返回原结果，未重复入账。'
           : '登记成功：总余额与可用余额同增，DEPOSIT 流水已写入。',
       );
+      toast(replay ? '该单号已登记，返回原结果（幂等）。' : '登记成功，余额已同步。');
       lookupInput.value = result.deposit.paymentRef;
       form.reset();
       await reloadRecent();
@@ -366,7 +371,9 @@ export async function showOpsDeposits(data, options) {
   const lookupCard = sectionCard('按付款单号查回', 'search');
   lookupCard.append(lookupForm, resultHost, ledgerHost);
 
+  for (const card of [registerCard, lookupCard, recentCard]) card.classList.add('lv-lift');
   root.append(feedbackHost, registerCard, lookupCard, recentCard);
+  entrance([registerCard, lookupCard, recentCard], { stagger: 80, delay: 60 });
   try {
     await reloadRecent();
   } catch (problem) {

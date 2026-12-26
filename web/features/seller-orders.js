@@ -1,24 +1,40 @@
 // 任务 03–05 卖家订单履约（add-seller-console-trading 2.1–3.3）：
-// 列表 + 详情：接单/拒单、报备可改、开始配送、装货登记、提交结算量、撤回重提（一次）、
-// DISPUTED 补证与双方证据、最终确认三选项（R5.4）、完成详情与扣款流水号。
-// 实装量/建议结算量/超差百分比一律服务端派生只读；金额元展示/分传输、重量吨展示/kg 传输。
+// UX 重做对齐获批预览：待办聚焦横幅 + 顶部摘要带 + 左信息右吸顶操作的双列平衡布局；
+// 接单简化为「✓ 接单并承诺时效」一键（withLoading 防重复）；装货磅单/封签照片真实上传；
+// 车牌/手机号即时格式提示 + 服务端 422 文案展示；实装量/建议结算量/超差一律服务端派生只读。
+// 金额元展示/分传输、重量吨展示/kg 传输；重要信息稳定不滚走，数字滚动后停住。
 import { button, dataTable, element, formField, settlementBasisLabel } from '../ui.js';
-import { dateLabel, infoCard } from './location-display.js';
+import { dateLabel } from './location-display.js';
+import {
+  ambient,
+  countUp,
+  entrance,
+  livingStyles,
+  pulseDot,
+  toast,
+  withLoading,
+} from './living.js';
 import {
   bindAction,
   bpLabel,
+  chipsRow,
   confirmAction,
   disputeCategoryLabels,
   fieldPairs,
   flagBadges,
   flagsCell,
   formResult,
+  formatHint,
   inputFromIso,
   isoFromInput,
   kgFromTons,
+  kvGroups,
   ledgerTypeLabels,
   notice,
   orderBadge,
+  orderStatusLabels,
+  photoRefNode,
+  photoUploadField,
   pickupLabel,
   readonlyField,
   reasonCategoryLabels,
@@ -27,7 +43,9 @@ import {
   sectionCard,
   sellerForm,
   sellerStyles,
+  showFormError,
   stallLabel,
+  summaryStrip,
   timelineList,
   tonsLabel,
   yuanLabel,
@@ -45,32 +63,63 @@ function textField(name, label, value, placeholder, options = {}) {
   });
 }
 
+// ---------- 详情：顶部摘要带 + 左列分组订单信息 ----------
+
+// 摘要带：状态/采购量/到站价/冻结/要求到站/停留，数字滚动后停住（countUp）。
+function summaryBand(order) {
+  const quantity = element('span', '0');
+  const price = element('span', '0');
+  const frozen = element('span', '0');
+  const stall = stallLabel(order);
+  const strip = summaryStrip([
+    { label: '状态', value: orderBadge(order.status, { live: true }) },
+    { label: '采购量（吨）', value: quantity },
+    { label: '到站价（元/吨）', value: price },
+    { label: '冻结金额（元）', value: frozen },
+    { label: '要求到站', value: dateLabel(order.requiredArrivalAt), small: true },
+    { label: '停留', value: stall ? stall.replace('已停留 ', '') : '—', small: true },
+  ]);
+  countUp(quantity, order.quantityKg, { duration: 900, format: (n) => tonsLabel(n) });
+  countUp(price, order.unitPriceFenPerTon, { duration: 900, format: (n) => yuanLabel(n) });
+  countUp(frozen, order.frozenFen, { duration: 900, format: (n) => yuanLabel(n) });
+  return strip;
+}
+
 function orderInfoCard(order, quote) {
-  return infoCard(
-    '订单信息',
-    [
-      ['订单号', order.orderNo],
-      ['买家企业', order.buyerName],
-      ['收货站', order.deliveryAddressName],
-      ['收货地址', order.deliveryAddressText],
-      ['货源地', order.sourceSiteName],
-      ['采购量（吨）', tonsLabel(order.quantityKg)],
-      ['提货方式', pickupLabel(order.pickupMode)],
-      ['要求到站时间', dateLabel(order.requiredArrivalAt)],
-      ['报价最晚送达 deliverBy', quote.deliverBy ? dateLabel(quote.deliverBy) : '未约定'],
-      ['报价有效期', dateLabel(quote.expiresAt)],
-      ['出厂价（元/吨）', yuanLabel(order.exWorksFenPerTon)],
-      ['运费（元/吨）', yuanLabel(order.freightFenPerTon)],
-      ['到站单价（元/吨）', yuanLabel(order.unitPriceFenPerTon)],
-      ['冻结金额（元）', yuanLabel(order.frozenFen)],
-      ['结算口径', settlementBasisLabel(order.settlementBasis)],
-      ['允许偏差', bpLabel(order.toleranceBp)],
-      ['结算量来源', order.settlementSource === 'ADJUDICATED' ? '争议复核量' : '合同口径'],
-      ['创建时间', dateLabel(order.createdAt)],
-      ['状态停留时长', stallLabel(order) ?? '—'],
-    ],
-    'order',
+  const card = sectionCard('订单信息', 'order');
+  card.classList.add('lv-lift');
+  card.append(
+    kvGroups([
+      {
+        label: '基本',
+        pairs: [
+          ['订单号', order.orderNo],
+          ['买家企业', order.buyerName],
+          ['收货站', order.deliveryAddressName],
+          ['货源地', order.sourceSiteName],
+          ['收货地址', order.deliveryAddressText, true],
+          ['提货方式', pickupLabel(order.pickupMode)],
+          ['要求到站时间', dateLabel(order.requiredArrivalAt)],
+          ['创建时间', dateLabel(order.createdAt)],
+        ],
+      },
+      {
+        label: '价格与口径',
+        pairs: [
+          ['出厂价（元/吨）', yuanLabel(order.exWorksFenPerTon)],
+          ['运费（元/吨）', yuanLabel(order.freightFenPerTon)],
+          ['到站单价（元/吨）', yuanLabel(order.unitPriceFenPerTon)],
+          ['冻结金额（元）', yuanLabel(order.frozenFen)],
+          ['结算口径', settlementBasisLabel(order.settlementBasis)],
+          ['允许偏差', bpLabel(order.toleranceBp)],
+          ['结算量来源', order.settlementSource === 'ADJUDICATED' ? '争议复核量' : '合同口径'],
+          ['报价有效期', dateLabel(quote.expiresAt)],
+          ['报价最晚送达 deliverBy', quote.deliverBy ? dateLabel(quote.deliverBy) : '未约定', true],
+        ],
+      },
+    ]),
   );
+  return card;
 }
 
 function vehicleFields(current) {
@@ -97,7 +146,7 @@ function vehicleSummaryCard(detail) {
   return card;
 }
 
-// ---------- 2.1 待接单：接单承诺明示 + 接单/拒单 ----------
+// ---------- 2.1 待接单：chips 核对 + 「✓ 接单并承诺时效」一键 ----------
 
 function acceptCard(ctx, detail) {
   const { order, quote } = detail;
@@ -106,31 +155,34 @@ function acceptCard(ctx, detail) {
     notice(
       '接单即承诺在要求到站时间（' +
         dateLabel(order.requiredArrivalAt) +
-        '）前送达。请核对收货站、采购量、提货方式与报价时效后再接单。',
+        '）前送达。核对关键信息后一键接单。',
       'info',
     ),
-    fieldPairs([
-      ['收货站', order.deliveryAddressName + ' · ' + order.deliveryAddressText],
-      ['采购量（吨）', tonsLabel(order.quantityKg)],
-      ['提货方式', pickupLabel(order.pickupMode)],
-      ['要求到站时间', dateLabel(order.requiredArrivalAt)],
-      ['报价最晚送达', quote.deliverBy ? dateLabel(quote.deliverBy) : '未约定'],
-      ['报价有效期', dateLabel(quote.expiresAt)],
+    chipsRow([
+      ['收货站', order.deliveryAddressName],
+      ['采购量', tonsLabel(order.quantityKg) + ' 吨'],
+      ['提货', pickupLabel(order.pickupMode)],
+      ['报价时效', quote.deliverBy ? dateLabel(quote.deliverBy) : dateLabel(quote.expiresAt)],
     ]),
   );
   const error = formResult();
   const actions = element('div', undefined, 'seller-actions');
-  const accept = button('接单', 'button', 'button primary');
-  bindAction(
-    accept,
-    '接单中…',
-    async () => {
-      await requestJson('/api/orders/' + order.id + '/accept', ctx.options, { method: 'POST' });
-      await ctx.refresh('已接单，双方状态更新为「已接单」。');
-    },
-    error,
+  const accept = button('✓ 接单并承诺时效', 'button', 'button primary block lg');
+  accept.addEventListener('click', (event) =>
+    withLoading(
+      accept,
+      async () => {
+        try {
+          await requestJson('/api/orders/' + order.id + '/accept', ctx.options, { method: 'POST' });
+          await ctx.refresh('已接单，双方状态更新为「已接单」。');
+        } catch (problem) {
+          showFormError(error, problem);
+        }
+      },
+      { label: '接单中…', event },
+    ),
   );
-  const reject = button('拒单', 'button', 'button danger');
+  const reject = button('拒单', 'button', 'button danger block');
   reject.addEventListener('click', () =>
     confirmAction({
       title: '拒单确认',
@@ -154,7 +206,7 @@ function acceptCard(ctx, detail) {
   return card;
 }
 
-// ---------- 2.2 报备（可改）与开始配送；自提单卖家只读核对 ----------
+// ---------- 2.2 报备（可改，车牌/手机号即时提示）与开始配送 ----------
 
 function vehicleCard(ctx, detail) {
   const { order } = detail;
@@ -184,17 +236,33 @@ function vehicleCard(ctx, detail) {
         await ctx.refresh(registered ? '报备已修改，变更已留痕。' : '派车报备成功，可开始配送。');
       },
     });
-    grid.append(
-      textField('vehiclePlate', '车牌号', current?.vehiclePlate, '如 苏A12345'),
-      textField('driverName', '司机姓名', current?.driverName, '如 张师傅'),
-      textField('driverPhone', '司机手机号', current?.driverPhone, '如 13800000000', {
+    const plateField = textField('vehiclePlate', '车牌号', current?.vehiclePlate, '如 苏E12345');
+    formatHint(plateField.querySelector('input'), {
+      kind: 'plate',
+      hint: '格式：省份简称 + 字母 + 5~6 位，如 苏E12345',
+    });
+    const phoneField = textField(
+      'driverPhone',
+      '司机手机号',
+      current?.driverPhone,
+      '如 13800000000',
+      {
         inputMode: 'tel',
         maxLength: 30,
-      }),
+      },
+    );
+    formatHint(phoneField.querySelector('input'), {
+      kind: 'phone',
+      hint: '11 位手机号，如 13812345678',
+    });
+    grid.append(
+      plateField,
+      textField('driverName', '司机姓名', current?.driverName, '如 张师傅'),
+      phoneField,
     );
     card.append(notice('开始配送前可修改报备；变更写入事件留痕，以最新报备为准。', 'info'), form);
   }
-  const dispatch = button(selfPickup ? '开始提货' : '开始配送', 'button', 'button primary');
+  const dispatch = button(selfPickup ? '开始提货' : '开始配送', 'button', 'button primary block');
   dispatch.disabled = !registered;
   if (!registered) dispatch.title = '须先完成车辆报备（未报备不能开始履约）';
   bindAction(
@@ -212,12 +280,12 @@ function vehicleCard(ctx, detail) {
   return card;
 }
 
-// ---------- 2.2 装货登记：实装量服务端算差只读；超上限 422 文案 ----------
+// ---------- 2.2 装货登记：磅单/封签照片真实上传；实装量服务端算差只读 ----------
 
 function loadCard(ctx, detail) {
   const { order } = detail;
   const current = detail.fulfillments.at(-1) ?? null;
-  const card = sectionCard('装货记录', 'edit');
+  const card = sectionCard('装货登记', 'edit');
   if (current?.loadedKg != null) {
     card.append(
       fieldPairs([
@@ -225,10 +293,10 @@ function loadCard(ctx, detail) {
         ['装后车重（吨）', tonsLabel(current.loadAfterKg)],
         ['实装量（吨，服务端算差）', tonsLabel(current.loadedKg)],
         ['装货磅单号', current.loadTicketNo],
-        ['磅单照片引用', current.loadTicketPhotoRef],
+        ['磅单照片', photoRefNode(current.loadTicketPhotoRef)],
         ['装货时间', dateLabel(current.loadedAt)],
         ['铅封号', current.sealNo],
-        ['封签照片引用', current.sealPhotoRef],
+        ['封签照片', photoRefNode(current.sealPhotoRef)],
       ]),
     );
     return card;
@@ -268,16 +336,26 @@ function loadCard(ctx, detail) {
     required: true,
     value: inputFromIso(new Date().toISOString()),
   });
+  const ticketPhoto = photoUploadField({
+    name: 'loadTicketPhotoRef',
+    label: '磅单照片',
+    options: ctx.options,
+  });
+  const sealPhoto = photoUploadField({
+    name: 'sealPhotoRef',
+    label: '封签照片',
+    options: ctx.options,
+  });
+  ticketPhoto.classList.add('full-field');
+  sealPhoto.classList.add('full-field');
   grid.append(
     textField('loadBeforeTons', '装前车重（吨）', '', '如 15.5', { inputMode: 'decimal' }),
     textField('loadAfterTons', '装后车重（吨）', '', '如 35.5', { inputMode: 'decimal' }),
     textField('loadTicketNo', '装货磅单号', '', '如 BD-20261226-01'),
-    textField('loadTicketPhotoRef', '磅单照片引用', '', '如 photos/load-01.jpg', {
-      maxLength: 200,
-    }),
     loadedAt.closest('.form-field'),
     textField('sealNo', '铅封号', '', '如 QF-0001'),
-    textField('sealPhotoRef', '封签照片引用', '', '如 photos/seal-01.jpg', { maxLength: 200 }),
+    ticketPhoto,
+    sealPhoto,
   );
   card.append(
     notice(
@@ -313,7 +391,7 @@ function unloadCard(detail) {
       ['卸后车重（吨）', tonsLabel(current.unloadAfterKg)],
       ['实收量（吨，服务端算差）', tonsLabel(current.unloadedKg)],
       ['卸货磅单号', current.unloadTicketNo],
-      ['磅单照片引用', current.unloadTicketPhotoRef],
+      ['磅单照片', photoRefNode(current.unloadTicketPhotoRef)],
       ['卸货时间', dateLabel(current.unloadedAt)],
       ['卸货现场封号', current.unloadSealNo],
       ['封号比对（服务端）', sealMatchLabel(current)],
@@ -321,7 +399,7 @@ function unloadCard(detail) {
         '验封结果',
         current.sealCheck === 'OK' ? '完好' : current.sealCheck === 'ABNORMAL' ? '异常' : '—',
       ],
-      ['验封照片引用', current.sealCheckPhotoRef ?? '—'],
+      ['验封照片', photoRefNode(current.sealCheckPhotoRef)],
       ['异常说明', current.sealCheckNote ?? '—'],
     ]),
   );
@@ -366,7 +444,7 @@ function settlementSubmitCard(ctx, detail) {
       'info',
     ),
   );
-  const submit = button('提交结算量', 'button', 'button primary');
+  const submit = button('提交结算量', 'button', 'button primary block');
   submit.disabled = expected == null;
   if (expected == null) submit.title = '须先完成装货（配送还需买家卸货）登记';
   bindAction(
@@ -403,7 +481,7 @@ function pendingBuyerCard(ctx, detail) {
   if (used) {
     card.append(notice('撤回重提已使用一次，入口已关闭；如需再调整请走异议流程。', 'info'));
   } else {
-    const resubmit = button('撤回重提（仅一次）', 'button', 'button');
+    const resubmit = button('撤回重提（仅一次）', 'button', 'button block');
     resubmit.addEventListener('click', () =>
       confirmAction({
         title: '撤回重提确认',
@@ -425,7 +503,7 @@ function pendingBuyerCard(ctx, detail) {
   return card;
 }
 
-// ---------- 3.1 争议：补证入口 + 双方证据并列 + 裁决理由可见 ----------
+// ---------- 3.1 争议：右列状态与补证，下方双方证据并列 + 裁决理由 ----------
 
 function evidenceColumn(title, items) {
   const column = element('div', undefined, 'evidence-column');
@@ -434,7 +512,7 @@ function evidenceColumn(title, items) {
   for (const item of items) {
     const entry = element('div', undefined, 'evidence-item');
     entry.append(element('strong', item.kind));
-    if (item.ref) entry.append(element('code', item.ref));
+    if (item.ref) entry.append(photoRefNode(item.ref));
     if (item.note) entry.append(element('p', item.note));
     entry.append(
       element(
@@ -448,18 +526,15 @@ function evidenceColumn(title, items) {
   return column;
 }
 
-function disputeCard(ctx, detail, dispute) {
+function disputeStatusCard(ctx, detail, dispute) {
   const { order } = detail;
   const card = sectionCard('争议处理', 'info');
   if (!dispute) {
     card.append(notice('未读取到争议记录，请刷新重试。', 'warning'));
     return card;
   }
-  if (order.status === 'DISPUTED')
-    card.append(
-      notice('争议中：货款继续冻结，唯一出口为运营终局裁决。可补充证据，双方互见。', 'warning'),
-    );
   card.append(
+    notice('争议中：货款继续冻结，唯一出口为运营终局裁决。可补充证据，双方互见。', 'warning'),
     fieldPairs([
       ['异议类别', disputeCategoryLabels[dispute.category] ?? dispute.category ?? '—'],
       ['异议理由', dispute.reason],
@@ -467,6 +542,43 @@ function disputeCard(ctx, detail, dispute) {
       ['争议状态', dispute.status === 'OPEN' ? '待裁决' : '已终局裁决'],
     ]),
   );
+  const { form, grid } = sellerForm({
+    submitLabel: '补充证据',
+    busyLabel: '提交中…',
+    onSubmit: async (values) => {
+      await requestJson('/api/orders/' + order.id + '/dispute-evidence', ctx.options, {
+        method: 'POST',
+        body: { kind: values.kind, ref: values.ref || null, note: values.note || null },
+      });
+      await ctx.refresh('证据已补充，双方可见；争议状态不变。');
+    },
+  });
+  const note = element('textarea');
+  grid.append(
+    textField('kind', '证据类型', '', '如 磅单照片'),
+    textField('ref', '凭证引用（选填）', '', '如 photos/evidence-01.jpg', {
+      required: false,
+      maxLength: 120,
+    }),
+    formField('证据说明（选填）', note, {
+      name: 'note',
+      rows: 3,
+      maxLength: 200,
+      placeholder: '补充说明，凭证引用与说明至少填写一项',
+    }),
+  );
+  grid.lastChild.classList.add('full-field');
+  card.append(element('h3', '卖家补证'), form);
+  return card;
+}
+
+function disputeEvidenceCard(detail, dispute) {
+  const card = sectionCard('双方证据与裁决', 'receipt');
+  card.classList.add('lv-lift');
+  if (!dispute) {
+    card.append(notice('未读取到争议记录，请刷新重试。', 'warning'));
+    return card;
+  }
   if (dispute.status === 'RESOLVED') {
     card.append(
       element('h3', '裁决结果（买卖双方可见）'),
@@ -492,35 +604,6 @@ function disputeCard(ctx, detail, dispute) {
     ),
   );
   card.append(evidence);
-  if (order.status === 'DISPUTED') {
-    const { form, grid } = sellerForm({
-      submitLabel: '补充证据',
-      busyLabel: '提交中…',
-      onSubmit: async (values) => {
-        await requestJson('/api/orders/' + order.id + '/dispute-evidence', ctx.options, {
-          method: 'POST',
-          body: { kind: values.kind, ref: values.ref || null, note: values.note || null },
-        });
-        await ctx.refresh('证据已补充，双方可见；争议状态不变。');
-      },
-    });
-    const note = element('textarea');
-    grid.append(
-      textField('kind', '证据类型', '', '如 磅单照片'),
-      textField('ref', '凭证引用（选填）', '', '如 photos/evidence-01.jpg', {
-        required: false,
-        maxLength: 120,
-      }),
-      formField('证据说明（选填）', note, {
-        name: 'note',
-        rows: 3,
-        maxLength: 200,
-        placeholder: '补充说明，凭证引用与说明至少填写一项',
-      }),
-    );
-    grid.lastChild.classList.add('full-field');
-    card.append(element('h3', '卖家补证'), form);
-  }
   return card;
 }
 
@@ -553,7 +636,7 @@ function finalConfirmCard(ctx, detail) {
     const capButton = button(
       '封顶结算（放弃超额 ' + yuanLabel(topUpFen) + ' 元）',
       'button',
-      'button danger',
+      'button danger block',
     );
     capButton.addEventListener('click', () =>
       confirmAction({
@@ -597,7 +680,7 @@ function finalConfirmCard(ctx, detail) {
         'info',
       ),
     );
-    const retry = button('补款后重试确认', 'button', 'button');
+    const retry = button('补款后重试确认', 'button', 'button block');
     bindAction(retry, '确认中…', confirmStandard, error);
     optionsBox.append(retry);
     optionsBox.hidden = false;
@@ -629,7 +712,7 @@ function finalConfirmCard(ctx, detail) {
         'info',
       ),
     );
-    const confirm = button('确认结算', 'button', 'button primary');
+    const confirm = button('确认结算', 'button', 'button primary block lg');
     bindAction(confirm, '确认中…', confirmStandard, error);
     actions.append(confirm);
   } else if (authorized) {
@@ -644,7 +727,7 @@ function finalConfirmCard(ctx, detail) {
     const confirm = button(
       '确认结算（含自动补差 ' + yuanLabel(topUpFen) + ' 元）',
       'button',
-      'button primary',
+      'button primary block lg',
     );
     bindAction(confirm, '确认中…', confirmStandard, error);
     actions.append(confirm);
@@ -767,42 +850,107 @@ function ledgerCard(detail) {
   return panel;
 }
 
-function timelineCard(events) {
+function timelineCard(events, order) {
   const card = sectionCard('进度时间线', 'clock');
   if (!events.length) card.append(notice('暂无进度事件。', 'info'));
-  else card.append(timelineList(events));
+  else card.append(timelineList(events, orderStatusLabels[order.status] ?? order.status));
   return card;
 }
 
-function actionCards(ctx, detail, dispute) {
+// 右列吸顶操作面板按状态露出；装货/卸货等大幅表单与证据放下方整行，消除左密右疏。
+function detailSections(ctx, detail, dispute) {
   switch (detail.order.status) {
     case 'PENDING_ACCEPT':
-      return [acceptCard(ctx, detail)];
+      return { side: [acceptCard(ctx, detail)], below: [] };
     case 'ACCEPTED':
-      return [vehicleCard(ctx, detail)];
+      return { side: [vehicleCard(ctx, detail)], below: [] };
     case 'FULFILLING':
-      return [
-        vehicleSummaryCard(detail),
-        loadCard(ctx, detail),
-        unloadCard(detail),
-        settlementSubmitCard(ctx, detail),
-      ];
+      return {
+        side: [settlementSubmitCard(ctx, detail), vehicleSummaryCard(detail)],
+        below: [loadCard(ctx, detail), unloadCard(detail)],
+      };
     case 'PENDING_BUYER_CONFIRM':
-      return [pendingBuyerCard(ctx, detail)];
+      return { side: [pendingBuyerCard(ctx, detail)], below: [] };
     case 'DISPUTED':
-      return [disputeCard(ctx, detail, dispute)];
+      return {
+        side: [disputeStatusCard(ctx, detail, dispute)],
+        below: [disputeEvidenceCard(detail, dispute)],
+      };
     case 'PENDING_SELLER_CONFIRM':
-      return [finalConfirmCard(ctx, detail)];
+      return { side: [finalConfirmCard(ctx, detail)], below: [] };
     case 'COMPLETED':
-      return [completedCard(detail)];
+      return { side: [completedCard(detail)], below: [] };
     default:
-      return [closedCard(detail)];
+      return { side: [closedCard(detail)], below: [] };
   }
+}
+
+// ---------- 待办聚焦横幅：统计需卖家处理的订单，立即处理直达 ----------
+
+function todoBanner(buckets, actionable, onLocate) {
+  if (!actionable.length) {
+    const banner = element('div', undefined, 'seller-todo ok');
+    const body = element('div');
+    const title = element('div', undefined, 't');
+    title.append(pulseDot('green'), document.createTextNode('待办已清空'));
+    body.append(
+      title,
+      element('div', '所有订单都在等待对方处理或已完成，无需你操作，可放心。', 'd'),
+    );
+    banner.append(element('div', '✓', 'n'), body);
+    return banner;
+  }
+  const banner = element('div', undefined, 'seller-todo');
+  const count = element('div', '0', 'n');
+  const onlyAccept = actionable.length === buckets.accept.length;
+  const title = element('div', undefined, 't');
+  title.append(
+    pulseDot('warn'),
+    document.createTextNode('单待你' + (onlyAccept ? '接单' : '处理')),
+  );
+  const first = actionable[0];
+  const breakdown = [
+    ['待接单', buckets.accept.length],
+    ['待装货', buckets.load.length],
+    ['待提交结算量', buckets.settle.length],
+    ['待最终确认', buckets.confirm.length],
+  ]
+    .filter(([, total]) => total)
+    .map(([label, total]) => label + ' ' + total)
+    .join(' · ');
+  const description =
+    first.orderNo +
+    ' · ' +
+    first.buyerName +
+    ' · ' +
+    tonsLabel(first.quantityKg) +
+    ' 吨 · 要求 ' +
+    dateLabel(first.requiredArrivalAt) +
+    ' 前到站' +
+    (actionable.length > 1 ? '（' + breakdown + '）' : '');
+  const body = element('div');
+  body.append(title, element('div', description, 'd'));
+  const go = button('立即处理 →', 'button', 'button primary');
+  go.addEventListener('click', (event) =>
+    withLoading(
+      go,
+      async () => {
+        toast('已定位到待处理订单');
+        await onLocate(first.id);
+      },
+      { label: '定位中…', event },
+    ),
+  );
+  banner.append(count, body, go);
+  countUp(count, actionable.length, { duration: 700, format: (n) => String(n) });
+  return banner;
 }
 
 // ---------- 页面：列表 + 详情（同源请求、刷新读回、返回列表恢复筛选） ----------
 
 export async function showSellerOrders(data, options) {
+  livingStyles();
+  ambient();
   sellerStyles();
   const root = element('div', undefined, 'seller-stack');
   const listView = element('div', undefined, 'seller-stack');
@@ -810,6 +958,7 @@ export async function showSellerOrders(data, options) {
   detailView.hidden = true;
   root.append(listView, detailView);
 
+  const todoBox = element('div');
   const table = dataTable({
     label: '卖家订单列表',
     className: 'directory-panel seller-order-table',
@@ -828,7 +977,7 @@ export async function showSellerOrders(data, options) {
     rows: [],
     emptyMessage: '当前暂无订单。发布报价后等待买家下单，接单与履约在此办理。',
   });
-  listView.append(table.panel);
+  listView.append(todoBox, table.panel);
   let orders = [];
 
   function refreshList() {
@@ -855,9 +1004,40 @@ export async function showSellerOrders(data, options) {
     return control;
   }
 
+  // 待办口径：待接单 / 待装货（含待派车）/ 待提交结算量 / 待最终确认；
+  // FULFILLING 读详情区分「还差装货」与「可提交结算量」，等买家卸货的不算卖家待办。
+  async function renderTodo() {
+    const buckets = { accept: [], load: [], settle: [], confirm: [] };
+    for (const order of orders) {
+      if (order.status === 'PENDING_ACCEPT') buckets.accept.push(order);
+      else if (order.status === 'ACCEPTED') buckets.load.push(order);
+      else if (order.status === 'PENDING_SELLER_CONFIRM') buckets.confirm.push(order);
+    }
+    await Promise.all(
+      orders
+        .filter((order) => order.status === 'FULFILLING')
+        .map(async (order) => {
+          try {
+            const detail = await requestJson(
+              '/api/orders/' + encodeURIComponent(order.id),
+              options,
+            );
+            const current = detail.fulfillments.at(-1);
+            if (current?.loadedKg == null) buckets.load.push(order);
+            else if (expectedSettlementKg(detail) != null) buckets.settle.push(order);
+          } catch {
+            buckets.load.push(order);
+          }
+        }),
+    );
+    const actionable = [...buckets.accept, ...buckets.load, ...buckets.settle, ...buckets.confirm];
+    todoBox.replaceChildren(todoBanner(buckets, actionable, (id) => openDetail(id)));
+  }
+
   async function reloadList() {
     orders = (await requestJson('/api/orders', options)).orders;
     refreshList();
+    await renderTodo();
   }
 
   function setDetailId(id) {
@@ -869,7 +1049,13 @@ export async function showSellerOrders(data, options) {
 
   async function renderDetail(detail, message) {
     const { order, quote, flags, events, fulfillments, ledger } = detail;
-    const ctx = { options, refresh: (note) => openDetail(order.id, note) };
+    const ctx = {
+      options,
+      refresh: (note) => {
+        toast(note);
+        return openDetail(order.id, note);
+      },
+    };
     const disputeReply = order.disputeId
       ? await requestJson('/api/orders/' + order.id + '/dispute', options).catch(() => null)
       : null;
@@ -880,19 +1066,28 @@ export async function showSellerOrders(data, options) {
     const back = button('返回订单列表', 'button', 'button back-button');
     back.addEventListener('click', closeDetail);
     const meta = element('div', undefined, 'seller-detail-meta');
-    meta.append(element('code', order.orderNo), orderBadge(order.status), ...flagBadges(flags));
+    meta.append(element('code', order.orderNo), ...flagBadges(flags));
     const stall = stallLabel(order);
     if (stall) meta.append(element('span', stall, 'stall-label'));
     wrap.append(back, meta);
     if (message) wrap.append(notice(message, 'success'));
-    const layout = element('div', undefined, 'detail-layout');
-    layout.append(orderInfoCard(order, quote), ...actionCards(ctx, detail, dispute));
-    if (dispute && order.status !== 'DISPUTED') layout.append(disputeCard(ctx, detail, dispute));
-    wrap.append(layout);
-    if (fulfillments.length) wrap.append(versionsCard(detail));
-    if (ledger.length) wrap.append(ledgerCard(detail));
-    wrap.append(timelineCard(events));
+    const band = summaryBand(order);
+    const sections = detailSections(ctx, detail, dispute);
+    const layout = element('div', undefined, 'seller-grid2');
+    const left = element('div', undefined, 'seller-stack');
+    const info = orderInfoCard(order, quote);
+    left.append(info);
+    const side = element('div', undefined, 'seller-side');
+    side.append(...sections.side, timelineCard(events, order));
+    layout.append(left, side);
+    wrap.append(band, layout);
+    const below = [...sections.below];
+    if (dispute && order.status !== 'DISPUTED') below.push(disputeEvidenceCard(detail, dispute));
+    if (fulfillments.length) below.push(versionsCard(detail));
+    if (ledger.length) below.push(ledgerCard(detail));
+    wrap.append(...below);
     detailView.replaceChildren(wrap);
+    entrance([band, info, ...side.children, ...below], { stagger: 70, delay: 40 });
   }
 
   async function openDetail(id, message) {
@@ -923,6 +1118,7 @@ export async function showSellerOrders(data, options) {
   }
 
   await reloadList();
+  entrance([todoBox, table.panel], { stagger: 110, delay: 60 });
   const initialId = new URLSearchParams(location.search).get('id');
   if (initialId) await openDetail(initialId);
   return [root];

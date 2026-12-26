@@ -1,5 +1,7 @@
-// 任务 06 运营企业账户页（add-ops-console-trading 2.1–2.2）：
-// 账户三值表格 + 停用/恢复（理由弹窗、审计留痕）+ 对账面板
+// 任务 06 运营企业账户页（add-ops-console-trading 2.1–2.2，获批 A 版 UX 重做）：
+// 顶部安心条（✓ 账实相符人话标题 + 小字上下文，公式术语下沉明细表）+
+// 「需要关注」异常卡（停滞/争议/差额，点击直达处置）+ 重新对账（withLoading）+
+// 账户三值表格 + 停用/恢复（理由弹窗、审计留痕）+ 对账明细表
 // （I1/I2/I3 期望/实际/差额，不一致标红；流水重放核验；CSV 同源导出）。
 // 停用口径：禁新单/新到账，存量订单可完结；冲正不受停用限制（服务端守卫执行）。
 import {
@@ -24,8 +26,11 @@ import {
   sectionCard,
   yuanLabel,
 } from './seller-shared.js';
+import { ambient, entrance, toast, withLoading } from './living.js';
 import {
   accountTrio,
+  assuranceBar,
+  attentionPanel,
   downloadLedgerCsv,
   ledgerBadge,
   opsStyles,
@@ -217,6 +222,7 @@ function eventsPanel(buyerName, events, replayed) {
 
 export async function showOpsAccounts(data, options) {
   opsStyles();
+  ambient();
   const root = element('div', undefined, 'seller-stack ops-stack');
   const summary = element('section', undefined, 'balance-overview');
   summary.setAttribute('aria-label', '账户余额');
@@ -224,6 +230,82 @@ export async function showOpsAccounts(data, options) {
   const eventsHost = element('div');
   const feedbackHost = element('div');
   let accounts = data.accounts;
+
+  // ---------- 安心条 + 「需要关注」异常卡（重要信息置顶稳定，不滚走） ----------
+
+  const assuranceHost = element('div');
+  assuranceHost.append(notice('正在重算对账恒等式与流水重放…', 'info'));
+  const attentionHost = element('div');
+  let latestReply = null;
+  let stalledCount = null;
+  let stalledHint;
+  let disputedCount = null;
+
+  function diffAnomalies(reply) {
+    if (!reply) return null;
+    const { checks, replay } = reply;
+    return [checks.I1.pass, checks.I2.pass, checks.I3.pass, replay.pass].filter((ok) => !ok).length;
+  }
+
+  function renderAttention() {
+    attentionHost.replaceChildren(
+      attentionPanel({
+        stalled: stalledCount,
+        stalledHint,
+        disputed: disputedCount,
+        diffs: diffAnomalies(latestReply),
+      }),
+    );
+  }
+
+  async function loadAttention() {
+    try {
+      const [stalledReply, ordersReply] = await Promise.all([
+        requestJson('/api/stalled-orders', options),
+        requestJson('/api/orders', options),
+      ]);
+      stalledCount = stalledReply.orders.length;
+      const buyerWait = stalledReply.orders.filter(
+        (order) => order.status === 'PENDING_BUYER_CONFIRM',
+      ).length;
+      const sellerWait = stalledReply.orders.filter(
+        (order) => order.status === 'PENDING_SELLER_CONFIRM',
+      ).length;
+      stalledHint = stalledCount
+        ? '待买家确认 ' + buyerWait + ' · 待卖家确认 ' + sellerWait
+        : undefined;
+      disputedCount = ordersReply.orders.filter((order) => order.status === 'DISPUTED').length;
+    } catch {
+      stalledCount = null;
+      disputedCount = null;
+    }
+    renderAttention();
+  }
+
+  const attentionHead = element('div', undefined, 'ops-pagehead');
+  const attentionTitle = element('div');
+  attentionTitle.append(
+    element('h2', '需要关注'),
+    element('p', '异常与停滞第一时间可见，点击直达处置', 'ops-pagehead-sub'),
+  );
+  const recheckButton = button('↻ 重新对账', 'button', 'button');
+  recheckButton.addEventListener('click', (event) => {
+    withLoading(
+      recheckButton,
+      async () => {
+        const buyerId = reconSelect.value || accountBuyers[0]?.id;
+        if (!buyerId) throw new Error('暂无可对账的买家企业。');
+        reconSelect.value = buyerId;
+        await Promise.all([loadReconciliation(buyerId), loadAttention()]);
+        toast('对账已刷新，账实结论见顶部安心条。');
+      },
+      { label: '对账中…', event },
+    ).catch((problem) => {
+      reconError.textContent = problem.message;
+    });
+  });
+  attentionHead.append(attentionTitle, recheckButton);
+  renderAttention();
 
   function accountRows() {
     const accountsByBuyer = new Map(accounts.map((account) => [account.buyerId, account]));
@@ -244,6 +326,7 @@ export async function showOpsAccounts(data, options) {
         recon.addEventListener('click', () => {
           reconSelect.value = buyer.id;
           loadReconciliation(buyer.id);
+          reconCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
         });
         actions.append(toggle, recon);
       }
@@ -339,7 +422,9 @@ export async function showOpsAccounts(data, options) {
   );
   const reconHost = element('div');
   const reconError = formResult();
-  const reconCard = sectionCard('对账校验（I1 / I2 / I3 + 流水重放）', 'check');
+  const reconCard = sectionCard('对账明细（I1 / I2 / I3 期望 / 实际 / 差额 + 流水重放）', 'check');
+  reconCard.id = 'ops-recon-detail';
+  reconCard.classList.add('lv-lift');
   const reconControls = element('div', undefined, 'ops-filter-grid');
   reconControls.append(formField('买家企业', reconSelect));
   const reconActions = element('div', undefined, 'ops-filter-actions');
@@ -364,8 +449,12 @@ export async function showOpsAccounts(data, options) {
         options,
       );
       const buyerName = data.buyers.find((buyer) => buyer.id === buyerId)?.name ?? buyerId;
+      latestReply = reply;
+      assuranceHost.replaceChildren(assuranceBar(reply, buyerName));
+      renderAttention();
       reconHost.replaceChildren(reconciliationPanel(reply, buyerName));
     } catch (problem) {
+      assuranceHost.replaceChildren(notice('对账读取失败：' + problem.message, 'error'));
       const retry = button('重试', 'button');
       retry.addEventListener('click', () => loadReconciliation(buyerId));
       reconHost.replaceChildren(notice(problem.message, 'error'), retry);
@@ -393,6 +482,24 @@ export async function showOpsAccounts(data, options) {
   );
 
   renderList();
-  root.append(feedbackHost, summary, listHost, reconCard, eventsHost);
+  root.append(
+    assuranceHost,
+    attentionHead,
+    attentionHost,
+    feedbackHost,
+    summary,
+    listHost,
+    reconCard,
+    eventsHost,
+  );
+  // 进入页面即自动对账（默认第一家开户企业），安心条无需先点击才出现。
+  if (accountBuyers.length) {
+    reconSelect.value = accountBuyers[0].id;
+    await Promise.all([loadReconciliation(accountBuyers[0].id), loadAttention()]);
+  }
+  entrance([assuranceHost, attentionHead, attentionHost, summary, listHost, reconCard], {
+    stagger: 70,
+    delay: 60,
+  });
   return [root];
 }

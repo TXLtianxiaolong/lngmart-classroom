@@ -657,3 +657,285 @@
     padding: 18px;
   }
 }
+
+/* ---- UX 重做（对齐 ui-previews/live-a2.html 买家视图）---- */
+/* 设计原则：活服务于「看清、记住、放心」——重要信息稳定停得住，数字滚动后停住。 */
+.quotes-sub {
+  color: var(--color-muted);
+  font-size: 13px;
+  margin-top: -6px;
+}
+.market-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+.market-stat {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  padding: 14px 18px;
+  box-shadow:
+    0 1px 2px rgba(16, 33, 58, 0.04),
+    0 8px 24px rgba(16, 33, 58, 0.06);
+}
+.market-stat-key {
+  font-size: 12px;
+  color: var(--color-muted);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.market-stat-value {
+  font-size: 22px;
+  font-weight: 800;
+  margin-top: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.market-stat-value small {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--color-muted);
+}
+.best-hero {
+  background: linear-gradient(135deg, var(--color-accent-soft), var(--color-surface) 70%);
+  border: 1px solid var(--color-border);
+  border-radius: 20px;
+  padding: 24px 26px;
+  box-shadow:
+    0 1px 2px rgba(16, 33, 58, 0.04),
+    0 8px 24px rgba(16, 33, 58, 0.06);
+  position: relative;
+  overflow: hidden;
+}
+.hero-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--color-accent);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  padding: 4px 12px;
+  border-radius: 999px;
+  margin-bottom: 14px;
+}
+.hero-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  flex-wrap: wrap;
+}
+.hero-name {
+  font-size: 20px;
+  font-weight: 800;
+}
+.hero-why {
+  font-size: 13px;
+  color: var(--color-muted);
+  margin-top: 5px;
+}
+.hero-facts {
+  display: flex;
+  gap: 10px;
+  margin-top: 12px;
+  flex-wrap: wrap;
+}
+.hero-chip {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-size: 12px;
+  color: var(--color-muted);
+}
+.hero-chip b {
+  color: var(--color-text);
+}
+.hero-cta {
+  margin-top: 16px;
+}
+.hero-price {
+  text-align: right;
+}
+.hero-big {
+  font-size: 46px;
+  font-weight: 800;
+  color: var(--color-accent);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.hero-big small {
+  font-size: 15px;
+  font-weight: 700;
+}
+.hero-hint {
+  font-size: 12px;
+  color: var(--color-muted);
+  margin-top: 4px;
+}
+.hero-save {
+  display: inline-block;
+  margin-top: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--color-success);
+  background: var(--color-success-surface);
+  padding: 3px 10px;
+  border-radius: 999px;
+}
+.quote-card-badges {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.buyer .badge.accent {
+  background: var(--color-accent);
+  color: #fff;
+}
+.quote-card.best {
+  border-color: var(--color-accent);
+  box-shadow:
+    0 0 0 1px var(--color-accent),
+    0 8px 24px rgba(16, 33, 58, 0.06);
+}
+.quote-prices > div {
+  padding: 7px 0;
+  border-bottom: 1px dashed var(--color-border);
+}
+.quote-prices > div:last-child {
+  border-bottom: none;
+}
+.quote-prices .quote-price-total {
+  border-top: none;
+  padding-top: 7px;
+}
+.quote-prices .quote-price-total dd {
+  font-size: 20px;
+  font-weight: 800;
+}
+.quote-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  font-size: 12px;
+  margin: 10px 0;
+}
+.buyer .button.lg {
+  padding: 14px 26px;
+  font-size: 15px;
+}
+.buyer .button.primary {
+  box-shadow: 0 4px 14px rgba(32, 86, 220, 0.25);
+}
+.buyer .button.primary:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 22px rgba(32, 86, 220, 0.32);
+}
+.field-error {
+  font-size: 12px;
+  color: var(--color-danger);
+  font-weight: 600;
+  margin-top: 4px;
+}
+.buyer .form-field input.invalid,
+.buyer .form-field select.invalid {
+  border-color: var(--color-danger);
+  box-shadow: 0 0 0 3px var(--color-danger-surface);
+}
+.photo-field .lv-drop {
+  width: 100%;
+}
+.lv-drop.busy {
+  opacity: 0.7;
+  pointer-events: none;
+}
+.photo-field.required .field-label::after {
+  content: ' *';
+  color: var(--color-danger);
+}
+.photo-ref {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.photo-ref-link img {
+  width: 52px;
+  height: 52px;
+  object-fit: cover;
+  border-radius: 9px;
+  border: 1px solid var(--color-border);
+  display: block;
+}
+.photo-ref small {
+  color: var(--color-muted);
+  overflow-wrap: anywhere;
+}
+.ticket-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.empty-mascot {
+  justify-items: center;
+  text-align: center;
+  padding-block: 28px;
+}
+.empty-mascot .lv-bob {
+  font-size: 44px;
+}
+.loading-skeleton {
+  display: grid;
+  gap: 10px;
+  margin-top: 14px;
+}
+.loading-skeleton .lv-skel {
+  height: 14px;
+}
+.timeline-time {
+  font-size: 11px;
+  color: var(--color-muted);
+  font-weight: 400;
+}
+.timeline-dot {
+  display: grid;
+  place-items: center;
+}
+.confirm-summary .highlight dd {
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--color-accent);
+}
+@media (max-width: 940px) {
+  .market-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .best-hero {
+    padding: 18px;
+  }
+  .hero-row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .hero-price {
+    text-align: left;
+  }
+  .hero-big {
+    font-size: 38px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .buyer .button.primary:hover:not(:disabled) {
+    transform: none;
+  }
+}
+
+/* 灰显卡价格统一置灰（含到站价强调行），与可下单卡形成稳定对比。 */
+.quote-card.unavailable .quote-prices dd,
+.quote-card.unavailable .quote-price-total dd {
+  color: var(--color-muted);
+}

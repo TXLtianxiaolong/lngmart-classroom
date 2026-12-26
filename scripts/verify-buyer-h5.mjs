@@ -1,6 +1,6 @@
 // 买家 H5 浏览器验收：Playwright(msedge)，桌面 1280 + 390px 截图留证。
 // 运行：node scripts/verify-buyer-h5.mjs（NODE_PATH 指向含 playwright 的 node_modules）。
-/* global console */
+/* global console, Buffer, fetch */
 import { withServer, launchBrowser, capture } from './ui-verify.js';
 
 const dir = 'docs/verification/add-buyer-h5-trading';
@@ -19,7 +19,7 @@ const DAY = 24 * 3600 * 1000;
 
 const browser = await launchBrowser();
 const page = await browser.newPage();
-page.setDefaultTimeout(15000);
+page.setDefaultTimeout(25000); // 共享机器并发验收时留足余量
 
 await withServer(async ({ origin, api }) => {
   const buyerUrl = (query) => origin + '/buyer/?' + query;
@@ -27,6 +27,7 @@ await withServer(async ({ origin, api }) => {
     await page.goto(buyerUrl(query), { waitUntil: 'networkidle' });
   };
   const shot = async (name) => {
+    await page.waitForTimeout(1300); // countUp 停住 + entrance 完成后再截图（重要信息停得住）
     await capture(page, dir, name);
     await page.setViewportSize({ width: 1280, height: 900 });
   };
@@ -75,7 +76,14 @@ await withServer(async ({ origin, api }) => {
   check('订单空态说明下一步', await page.getByText('暂无订单').isVisible());
   await shot('orders-empty');
   await goto('page=quotes');
-  check('未选站提示先选站', await page.getByText('请先选择收货站').isVisible());
+  await page.getByText('暂无卖家报价').waitFor();
+  check(
+    '智能默认收货站：未带参自动落到首个可用站',
+    page.url().includes('addressId=address-01') &&
+      (await page.locator('.station-picker select').inputValue()) === 'address-01',
+  );
+  check('空报价友好提示 + 行情速览条在场', await page.locator('.market-strip').isVisible());
+  await page.waitForTimeout(1200);
   await shot('quotes-select');
   await page.route('**/api/orders', (route) => route.abort());
   await goto('page=orders');
@@ -113,6 +121,15 @@ await withServer(async ({ origin, api }) => {
       quoteBody('Q-2', 'source-02', 390000, 40000, 'DELIVERY'),
     ),
     '锡山报价',
+  );
+  ok(
+    await api(
+      'seller',
+      'POST',
+      '/api/quotes',
+      quoteBody('Q-3', 'source-01', 395000, 60000, 'DELIVERY'),
+    ),
+    '次低可选报价（4,150）',
   );
   const qVoid = ok(
     await api(
@@ -182,7 +199,35 @@ await withServer(async ({ origin, api }) => {
   // ---- 1.1 报价卡：升序 / 三行价格 / 口径 / 灰显 ----
   await goto('page=quotes&addressId=address-01');
   const cards = page.locator('.quote-card');
-  check('报价卡数量', (await cards.count()) === 7, String(await cards.count()));
+  await cards.first().waitFor();
+  await page.waitForTimeout(1600); // countUp 停住 + entrance 完成后再断言/截图
+  check('报价卡数量', (await cards.count()) === 8, String(await cards.count()));
+  const stripText = await page.locator('.market-strip').textContent();
+  check(
+    '行情速览：最低 4,000 / 可供 160 吨 / 余额 76,000（静态停得住）',
+    stripText.includes('今日最低到站价') &&
+      stripText.includes('4,000.00') &&
+      stripText.includes('160') &&
+      stripText.includes('76,000.00'),
+  );
+  check(
+    '行情速览：可选报价 2 条',
+    (await page.locator('.market-stat').nth(1).locator('.market-stat-value span').textContent()) ===
+      '2',
+  );
+  const heroText = await page.locator('.best-hero').textContent();
+  check(
+    '今日优选 hero：最低到站价 + 比次低省 150 + 去下单',
+    heroText.includes('今日优选') &&
+      heroText.includes('4,000.00') &&
+      heroText.includes('比次低省 150.00 元/吨') &&
+      (await page.locator('.best-hero a.button.primary').count()) === 1,
+  );
+  check(
+    '最优卡稳定高亮 + 推荐标记',
+    (await page.locator('.quote-card.best').count()) === 1 &&
+      (await page.locator('.quote-card.best').textContent()).includes('推荐'),
+  );
   const first = cards.first();
   check('到站价升序：首卡为启海 4,000', (await first.textContent()).includes('4,000.00 元/吨'));
   check(
@@ -279,6 +324,7 @@ await withServer(async ({ origin, api }) => {
   // ---- 3.1 资料页三值 / 冻结明细 / 合同摘要，与运营端一致 ----
   await goto('page=profile');
   await page.getByText('在途冻结明细').waitFor();
+  await page.waitForTimeout(1300); // 账户三值 countUp 停住后再核对
   const profileText = await page.locator('#buyer-content').textContent();
   const opsAccount = ok(await api('ops', 'GET', '/api/bootstrap'), '运营账户').accounts[0];
   check(
@@ -357,9 +403,20 @@ await withServer(async ({ origin, api }) => {
   await goto('page=orders&id=' + o3.id);
   const vehicleForm = page.locator('form.trade-form', { hasText: '自提派车报备' });
   await vehicleForm.waitFor();
+  await page.getByLabel('车牌号', { exact: true }).fill('苏E1234');
+  check(
+    '车牌即时校验提示（与服务端同式）',
+    await page.getByText('车牌号格式应为「省份简称 + 字母 + 5~6 位」').first().isVisible(),
+  );
+  await page.getByLabel('司机手机号', { exact: true }).fill('12345');
+  check(
+    '手机号即时校验提示',
+    await page.getByText('手机号应为 11 位有效手机号').first().isVisible(),
+  );
   await page.getByLabel('车牌号', { exact: true }).fill('苏E12345');
   await page.getByLabel('司机姓名', { exact: true }).fill('张师傅');
   await page.getByLabel('司机手机号', { exact: true }).fill('13800000000');
+  check('改正后即时错误消失', (await page.locator('.field-error:visible').count()) === 0);
   await shot('selfpickup-vehicle');
   await vehicleForm.locator('button[type=submit]').click();
   await page.getByText('当前版本：v1').waitFor();
@@ -392,7 +449,9 @@ await withServer(async ({ origin, api }) => {
   );
   await shot('selfpickup-confirm');
   await page.getByRole('button', { name: '确认收货', exact: true }).click();
-  await page.getByText('已确认收货，等待卖家确认结算').waitFor();
+  await page
+    .locator('#buyer-content .trade-notice', { hasText: '已确认收货，等待卖家确认结算' })
+    .waitFor();
   ok(await api('seller', 'POST', '/api/orders/' + o3.id + '/confirm-settlement'), '自提结算');
 
   // ---- 2.1 主单卸货与验封登记 ----
@@ -414,7 +473,18 @@ await withServer(async ({ origin, api }) => {
   await page.getByLabel('卸前车重（吨）').fill('35');
   await page.getByLabel('卸后车重（吨）').fill('15.1');
   await page.getByLabel('卸货磅单号').fill('UT-1');
-  await page.getByLabel('磅单照片引用').fill('PHOTO-UNLOAD-1');
+  const png = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+    'base64',
+  );
+  const ticketField = page.locator('.photo-field', { hasText: '卸货磅单照片' });
+  await ticketField.locator('input[type=file]').setInputFiles({
+    name: 'unload-ticket.png',
+    mimeType: 'image/png',
+    buffer: png,
+  });
+  await ticketField.locator('.lv-thumb img').waitFor();
+  check('磅单照片真实上传后缩略图预览', true);
   await page.getByLabel('卸货现场封号').fill('SEAL-A');
   await shot('order-unload-form');
   await unloadForm.locator('button[type=submit]').click();
@@ -429,6 +499,14 @@ await withServer(async ({ origin, api }) => {
     '提交后卖家可见新版本',
     sellerView.fulfillmentVersion === 3 && sellerView.fulfillments.at(-1).unloadedKg === 19900,
   );
+  const uploadedRef = sellerView.fulfillments.at(-1).unloadTicketPhotoRef;
+  check('unloadTicketPhotoRef 为真实上传 ref', uploadedRef.startsWith('/uploads/'), uploadedRef);
+  const uploadedImage = await fetch(origin + uploadedRef);
+  check(
+    'GET /uploads 读回图片（200 + image/png）',
+    uploadedImage.status === 200 && uploadedImage.headers.get('content-type') === 'image/png',
+  );
+  check('履约记录展示上传照片缩略图', (await page.locator('.photo-ref-link img').count()) >= 1);
   await shot('order-unloaded');
   await page.reload({ waitUntil: 'networkidle' });
   check(
@@ -464,7 +542,9 @@ await withServer(async ({ origin, api }) => {
   );
   await shot('order-second-confirm');
   await page.locator('.buyer-dialog .button.primary').click();
-  await page.getByText('已确认收货，等待卖家确认结算').waitFor();
+  await page
+    .locator('#buyer-content .trade-notice', { hasText: '已确认收货，等待卖家确认结算' })
+    .waitFor();
   check(
     '确认后状态待卖家确认',
     (await page.locator('.order-row-top').textContent()).includes('待卖家确认'),
@@ -565,7 +645,9 @@ await withServer(async ({ origin, api }) => {
   await page.getByRole('button', { name: '确认收货', exact: true }).click();
   await page.locator('.buyer-dialog').waitFor();
   await page.locator('.buyer-dialog .button.primary').click();
-  await page.getByText('已确认收货，等待卖家确认结算').waitFor();
+  await page
+    .locator('#buyer-content .trade-notice', { hasText: '已确认收货，等待卖家确认结算' })
+    .waitFor();
 
   // ---- 2.2 待补款缺口与授权文案 ----
   const o5 = ok(
@@ -609,7 +691,9 @@ await withServer(async ({ origin, api }) => {
   check('补差授权文案', topUpText.includes('确认即授权从可用余额补扣'));
   await shot('order-topup');
   await page.getByRole('button', { name: '确认收货', exact: true }).click();
-  await page.getByText('已确认收货，等待卖家确认结算').waitFor();
+  await page
+    .locator('#buyer-content .trade-notice', { hasText: '已确认收货，等待卖家确认结算' })
+    .waitFor();
   check(
     '确认后补差授权额展示',
     (await page.locator('#buyer-content').textContent()).includes('本单补差授权额：12.00 元'),
@@ -662,6 +746,86 @@ await withServer(async ({ origin, api }) => {
     overdueText.includes('到站超时') && (await page.locator('.badge.warning').count()) >= 1,
   );
   await shot('order-overdue');
+
+  // ---- 2.1b 验封异常：真实上传留证 + 必填拦截（UI 全流程） ----
+  ok(
+    await api('ops', 'POST', '/api/deposits', {
+      buyerId: 'buyer-01',
+      paymentRef: 'PAY-4',
+      amountFen: 800000,
+      receiptRef: 'R4',
+    }),
+    '验封异常单补充到账 8,000 元',
+  );
+  const o7 = ok(
+    await api('buyer', 'POST', '/api/orders', orderBody('O-SEALBAD', q1, 1000)),
+    '验封异常单下单',
+  ).order;
+  await sellerFlow(o7.id, {
+    plate: '苏F77777',
+    load: {
+      loadBeforeKg: 15000,
+      loadAfterKg: 16000,
+      loadTicketNo: 'LT-7',
+      loadTicketPhotoRef: 'PHOTO-LOAD-7',
+      loadedAt: iso(0),
+      sealNo: 'SEAL-7',
+      sealPhotoRef: 'PHOTO-SEAL-7',
+    },
+  });
+  await goto('page=orders&id=' + o7.id);
+  const badForm = page.locator('form.trade-form', { hasText: '卸货与验封登记' });
+  await badForm.waitFor();
+  await page.getByLabel('卸前车重（吨）').fill('16');
+  await page.getByLabel('卸后车重（吨）').fill('15.01');
+  await page.getByLabel('卸货磅单号').fill('UT-7');
+  await page.getByLabel('卸货现场封号').fill('SEAL-7-X');
+  await page.getByLabel('验封结果').selectOption('ABNORMAL');
+  check(
+    '验封异常强提示（不阻断流程）',
+    await page.getByText('验封异常须上传照片并填写说明').isVisible(),
+  );
+  await page.getByLabel('验封说明').fill('封条破损，现场拍照留证（真实上传）');
+  await badForm.locator('button[type=submit]').click();
+  await page.locator('.form-result', { hasText: '请先上传卸货磅单照片' }).waitFor();
+  check('缺磅单照片拦截提交', true);
+  const png7 = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+    'base64',
+  );
+  const ticket7 = page.locator('.photo-field', { hasText: '卸货磅单照片' });
+  await ticket7.locator('input[type=file]').setInputFiles({
+    name: 'unload-7.png',
+    mimeType: 'image/png',
+    buffer: png7,
+  });
+  await ticket7.locator('.lv-thumb img').waitFor();
+  await badForm.locator('button[type=submit]').click();
+  await page.locator('.form-result', { hasText: '验封异常须上传验封照片留证' }).waitFor();
+  check('异常缺验封照片拦截提交', true);
+  const seal7 = page.locator('.photo-field', { hasText: '验封照片' });
+  await seal7.locator('input[type=file]').setInputFiles({
+    name: 'seal-broken-7.png',
+    mimeType: 'image/png',
+    buffer: png7,
+  });
+  await seal7.locator('.lv-thumb img').waitFor();
+  await shot('order-unload-abnormal-form');
+  await badForm.locator('button[type=submit]').click();
+  await page.getByText('当前版本：v3').waitFor();
+  const badText = await page.locator('#buyer-content').textContent();
+  check(
+    '验封异常留证 + 封号不一致只读展示',
+    badText.includes('验封异常已留证') && badText.includes('不一致'),
+  );
+  const badView = ok(await api('seller', 'GET', '/api/orders/' + o7.id), '异常单卖家读回');
+  check(
+    'sealCheckPhotoRef 为真实上传 ref',
+    badView.fulfillments.at(-1).sealCheckPhotoRef.startsWith('/uploads/'),
+    badView.fulfillments.at(-1).sealCheckPhotoRef,
+  );
+  await page.waitForTimeout(900);
+  await shot('order-unload-abnormal');
 
   // ---- 3.2 列表标记 / 角色切换 ----
   await goto('page=orders');

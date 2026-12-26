@@ -1,5 +1,6 @@
-import { element, button, showBalance } from '../ui.js';
+import { element, button, formatYuan, showBalance } from '../ui.js';
 import { icon } from '../icons.js';
+import { ambient, countUp, entrance, toast } from '../features/living.js';
 import { editorButton } from '../features/catalog-editor.js';
 import {
   coordinateFields,
@@ -46,6 +47,15 @@ function summary(view) {
       badge(view.account.status, view.account.active),
       view.account,
     );
+    // 账户三值 countUp 后停住（可用 / 总 / 冻结），与运营端同一份课堂库读数。
+    const values = section.querySelectorAll('.balances dd');
+    const fen = view.accountFen;
+    if (fen && values.length === 3) {
+      const targets = [fen.availableFen, fen.totalFen, fen.reservedFen];
+      values.forEach((dd, index) =>
+        countUp(dd, targets[index], { duration: 900, format: (n) => formatYuan(n) }),
+      );
+    }
   } else {
     section.append(element('h2', view.buyerName), element('p', '暂无资金账户'));
   }
@@ -163,7 +173,9 @@ async function renderProfile(view, signal) {
     frozenOrdersPanel(view),
     addresses(view),
   );
-  content.replaceChildren(summary(view), panels);
+  const overview = summary(view);
+  content.replaceChildren(overview, panels);
+  entrance([overview, ...panels.children], { stagger: 90, delay: 80 });
 }
 
 function renderAddress(view, signal) {
@@ -208,7 +220,15 @@ async function load() {
   const status = element('div', undefined, 'status-panel');
   status.setAttribute('role', 'status');
   status.dataset.kind = 'loading';
-  status.textContent = '正在读取' + (quoteConfirm ? '报价与账户' : tab.title) + '…';
+  status.append(element('p', '正在读取' + (quoteConfirm ? '报价与账户' : tab.title) + '…'));
+  const skeleton = element('div', undefined, 'loading-skeleton');
+  skeleton.setAttribute('aria-hidden', 'true');
+  for (const width of ['72%', '54%', '88%']) {
+    const bar = element('div', undefined, 'lv-skel');
+    bar.style.width = width;
+    skeleton.append(bar);
+  }
+  status.append(skeleton);
   content.replaceChildren(status);
   try {
     const context = { content, params, signal: request.signal, reload: load };
@@ -229,6 +249,7 @@ async function load() {
     const retry = button('重新加载', 'button', 'button primary');
     retry.addEventListener('click', load);
     status.replaceChildren(element('p', error.message), retry);
+    toast(error.message, 'err');
   } finally {
     if (current === request) refresh.disabled = false;
   }
@@ -258,6 +279,7 @@ if (detail || quoteConfirm || orderDetail) {
     back.href = '/buyer/?page=orders';
   }
 }
+ambient();
 refresh.prepend(icon('refresh', 16));
 refresh.hidden = false;
 refresh.addEventListener('click', load);

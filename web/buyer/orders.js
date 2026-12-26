@@ -4,16 +4,30 @@
 // 净重、封号比对与四类派生标记全部只读展示服务端结果。
 import { element, button, formField } from '../ui.js';
 import { infoCard } from '../features/location-display.js';
+import { entrance, pulseDot, toast, withLoading } from '../features/living.js';
 import { tradingRequest } from './trading-api.js';
+import { photoField, photoRefValue } from './uploads.js';
+
+// 磅单/封号文本 + 照片引用（真实上传渲染缩略图，旧引用保持文本）。
+function ticketValue(text, ref) {
+  if (typeof ref === 'string' && ref.startsWith('/uploads/')) {
+    const wrap = element('span', undefined, 'ticket-value');
+    wrap.append(document.createTextNode(text), photoRefValue('', ref));
+    return wrap;
+  }
+  return text + ref + '）';
+}
 import {
   bpLabel,
   confirmDialog,
   dateLabel,
   eventLabels,
   flagBadges,
-  guardedSubmit,
+  instantFeedback,
   kgFromTons,
   moneyFen,
+  phoneError,
+  plateError,
   noticePanel,
   orderStatusBadge,
   orderStatusLabel,
@@ -56,16 +70,18 @@ function formResult() {
   return result;
 }
 
-function bindSubmit(form, submit, busyLabel, result, action) {
+function bindSubmit(form, submit, busyLabel, result, action, successMessage) {
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
     result.removeAttribute('data-kind');
     result.textContent = '';
     try {
-      await guardedSubmit(submit, busyLabel, action);
+      await withLoading(submit, action, { label: busyLabel, event });
+      if (successMessage) toast(successMessage);
     } catch (error) {
       result.dataset.kind = 'error';
       result.textContent = error.message;
+      toast(error.message, 'err');
     }
   });
 }
@@ -84,6 +100,7 @@ async function cancelOrder(order, reload) {
   await tradingRequest('/api/orders/' + encodeURIComponent(order.id) + '/cancel', {
     method: 'POST',
   });
+  toast('已撤单，冻结金额已全额恢复可用');
   reload();
 }
 
@@ -96,14 +113,20 @@ async function renderList({ content, reload }) {
   heading.append(element('small', '共 ' + orders.length + ' 单'));
   panel.append(heading);
   if (!orders.length) {
-    const empty = element('div', undefined, 'trade-empty');
-    const link = element('a', '去报价页选价下单', 'text-link');
+    const empty = element('div', undefined, 'trade-empty empty-mascot');
+    const link = element('a', '去报价页选价下单 →', 'button primary');
     link.href = '/buyer/?page=quotes';
-    empty.append(element('p', '暂无订单。先到报价页选站比价，提交后订单会出现在这里。'), link);
+    empty.append(
+      element('span', '🛢️', 'lv-bob'),
+      element('p', '暂无订单。先到报价页选站比价，提交后订单会出现在这里。'),
+      link,
+    );
     panel.append(empty);
     content.replaceChildren(panel);
+    entrance([panel], { delay: 60 });
     return;
   }
+  const rows = [];
   for (const order of orders) {
     const row = element('article', undefined, 'order-row');
     const top = element('div', undefined, 'order-row-top');
@@ -131,11 +154,15 @@ async function renderList({ content, reload }) {
     actions.append(detailLink);
     if (order.status === 'PENDING_ACCEPT') {
       const cancel = button('撤单', 'button', 'button compact');
-      cancel.addEventListener('click', async () => {
+      cancel.addEventListener('click', async (event) => {
         try {
-          await guardedSubmit(cancel, '撤单中…', () => cancelOrder(order, reload));
+          await withLoading(cancel, () => cancelOrder(order, reload), {
+            label: '撤单中…',
+            event,
+          });
         } catch (error) {
           row.append(noticePanel(error.message, 'danger'));
+          toast(error.message, 'err');
         }
       });
       actions.append(cancel);
@@ -147,8 +174,10 @@ async function renderList({ content, reload }) {
       actions,
     );
     panel.append(row);
+    rows.push(row);
   }
   content.replaceChildren(panel);
+  entrance(rows, { stagger: 70, delay: 80 });
 }
 
 // ---------- 详情：时间线与履约 ----------
@@ -157,12 +186,27 @@ function timelinePanel({ order, events, fulfillments }) {
   const fulfillment = fulfillments.at(-1) ?? null;
   const selfPickup = order.pickupMode === 'SELF_PICKUP';
   const submitted = events.some((event) => event.action === 'FULFILLMENT_SUBMIT');
+  const eventTime = (action) => events.find((event) => event.action === action)?.createdAt ?? null;
   const steps = [
-    { label: '接单', done: events.some((event) => event.action === 'ACCEPT') },
-    { label: '报备', done: fulfillment?.vehiclePlate != null },
-    { label: '装货', done: fulfillment?.loadedKg != null },
-    ...(selfPickup ? [] : [{ label: '卸货', done: fulfillment?.unloadedKg != null }]),
-    { label: '待确认', done: submitted },
+    {
+      label: '接单',
+      done: events.some((event) => event.action === 'ACCEPT'),
+      at: eventTime('ACCEPT'),
+    },
+    {
+      label: '报备',
+      done: fulfillment?.vehiclePlate != null,
+      at: eventTime('VEHICLE_CHANGED') ?? eventTime('VEHICLE_REGISTERED'),
+    },
+    { label: '装货', done: fulfillment?.loadedKg != null, at: eventTime('LOAD') },
+    ...(selfPickup
+      ? []
+      : [{ label: '卸货', done: fulfillment?.unloadedKg != null, at: eventTime('UNLOAD') }]),
+    {
+      label: '待确认',
+      done: submitted,
+      at: eventTime('FULFILLMENT_RESUBMIT') ?? eventTime('FULFILLMENT_SUBMIT'),
+    },
   ];
   const panel = element('section', undefined, 'panel timeline-panel');
   panel.append(element('h2', '履约进度'));
@@ -175,7 +219,10 @@ function timelinePanel({ order, events, fulfillments }) {
       item.classList.add('current');
       currentMarked = true;
     }
-    item.append(element('span', undefined, 'timeline-dot'), element('span', step.label));
+    const dot = element('span', undefined, 'timeline-dot');
+    if (item.classList.contains('current')) dot.append(pulseDot());
+    item.append(dot, element('span', step.label));
+    if (step.done && step.at) item.append(element('small', dateLabel(step.at), 'timeline-time'));
     list.append(item);
   }
   panel.append(list);
@@ -214,9 +261,9 @@ function fulfillmentPanel({ fulfillments, order }) {
     pairs.push(
       ['装前 / 装后车重', tonsLabel(current.loadBeforeKg) + ' / ' + tonsLabel(current.loadAfterKg)],
       ['实装净重', tonsLabel(current.loadedKg)],
-      ['装货磅单', current.loadTicketNo + '（照片：' + current.loadTicketPhotoRef + '）'],
+      ['装货磅单', ticketValue(current.loadTicketNo + '（照片：', current.loadTicketPhotoRef)],
       ['装货时间', dateLabel(current.loadedAt)],
-      ['装货封号', current.sealNo + '（照片：' + current.sealPhotoRef + '）'],
+      ['装货封号', ticketValue(current.sealNo + '（照片：', current.sealPhotoRef)],
     );
   }
   if (order.pickupMode === 'DELIVERY') {
@@ -227,7 +274,10 @@ function fulfillmentPanel({ fulfillments, order }) {
           tonsLabel(current.unloadBeforeKg) + ' / ' + tonsLabel(current.unloadAfterKg),
         ],
         ['实收净重', tonsLabel(current.unloadedKg)],
-        ['卸货磅单', current.unloadTicketNo + '（照片：' + current.unloadTicketPhotoRef + '）'],
+        [
+          '卸货磅单',
+          ticketValue(current.unloadTicketNo + '（照片：', current.unloadTicketPhotoRef),
+        ],
         ['卸货时间', dateLabel(current.unloadedAt)],
         ['卸货现场封号', current.unloadSealNo],
         // 服务端 sealNoMatch 优先（写接口响应携带）；详情读回时按服务端记录的两个封号
@@ -250,7 +300,7 @@ function fulfillmentPanel({ fulfillments, order }) {
       );
       if (current.sealCheck === 'ABNORMAL') {
         pairs.push(
-          ['验封异常照片', current.sealCheckPhotoRef],
+          ['验封异常照片', photoRefValue('', current.sealCheckPhotoRef)],
           ['验封异常说明', current.sealCheckNote],
         );
       }
@@ -285,28 +335,39 @@ function vehicleForm(order, fulfillment, reload) {
   phone.required = true;
   phone.maxLength = 30;
   phone.value = fulfillment?.driverPhone ?? '';
+  phone.inputMode = 'numeric';
   const grid = element('div', undefined, 'form-grid');
   grid.append(
     formField('车牌号', plate),
     formField('司机姓名', driver),
     formField('司机手机号', phone),
   );
+  // 即时提示与服务端校验同式；服务端 VALIDATION_FAILED 错误仍原样展示。
+  instantFeedback(plate, plateError);
+  instantFeedback(phone, phoneError);
   const submit = button(registered ? '保存修改' : '提交报备', 'submit', 'button primary');
   const result = formResult();
   const actions = element('div', undefined, 'form-actions');
   actions.append(submit);
   form.append(grid, actions, result);
-  bindSubmit(form, submit, '提交中…', result, async () => {
-    await tradingRequest('/api/orders/' + encodeURIComponent(order.id) + '/vehicle', {
-      method: registered ? 'PUT' : 'POST',
-      body: {
-        vehiclePlate: plate.value.trim(),
-        driverName: driver.value.trim(),
-        driverPhone: phone.value.trim(),
-      },
-    });
-    reload();
-  });
+  bindSubmit(
+    form,
+    submit,
+    '提交中…',
+    result,
+    async () => {
+      await tradingRequest('/api/orders/' + encodeURIComponent(order.id) + '/vehicle', {
+        method: registered ? 'PUT' : 'POST',
+        body: {
+          vehiclePlate: plate.value.trim(),
+          driverName: driver.value.trim(),
+          driverPhone: phone.value.trim(),
+        },
+      });
+      reload();
+    },
+    registered ? '报备已更新' : '派车报备已提交',
+  );
   return form;
 }
 
@@ -327,10 +388,7 @@ function unloadForm(order, fulfillment, reload) {
   const ticketNo = element('input');
   ticketNo.required = true;
   ticketNo.maxLength = 60;
-  const ticketPhoto = element('input');
-  ticketPhoto.required = true;
-  ticketPhoto.maxLength = 200;
-  ticketPhoto.placeholder = '磅单照片引用，如 PHOTO-UNLOAD-001';
+  const ticketPhoto = photoField('卸货磅单照片', { required: true });
   const unloadedAt = element('input');
   unloadedAt.type = 'datetime-local';
   unloadedAt.required = true;
@@ -353,22 +411,23 @@ function unloadForm(order, fulfillment, reload) {
   const sealCheck = element('select');
   sealCheck.add(new Option('完好（OK）', 'OK'));
   sealCheck.add(new Option('异常（ABNORMAL）', 'ABNORMAL'));
-  const sealPhoto = element('input');
-  sealPhoto.maxLength = 200;
-  sealPhoto.placeholder = '验封照片引用（异常时必填）';
+  const sealPhoto = photoField('验封照片', { hint: 'JPG / PNG / WebP ≤5MB；验封异常时必传' });
   const sealNote = element('textarea');
   sealNote.maxLength = 500;
   sealNote.rows = 2;
   sealNote.placeholder = '验封说明（异常时必填）';
   const abnormalNotice = noticePanel(
-    '验封异常须上传照片引用并填写说明；提交后强提示卖家，但不阻断流程。',
+    '验封异常须上传照片并填写说明；提交后强提示卖家，但不阻断流程。',
     'danger',
   );
   abnormalNotice.hidden = true;
   const syncAbnormal = () => {
     const abnormal = sealCheck.value === 'ABNORMAL';
     abnormalNotice.hidden = !abnormal;
-    sealPhoto.required = abnormal;
+    sealPhoto.field.classList.toggle('required', abnormal);
+    sealPhoto.field.querySelector('.field-label').textContent = abnormal
+      ? '验封照片（异常必传）'
+      : '验封照片（可选）';
     sealNote.required = abnormal;
   };
   sealCheck.addEventListener('change', syncAbnormal);
@@ -378,11 +437,11 @@ function unloadForm(order, fulfillment, reload) {
     formField('卸前车重（吨）', before),
     formField('卸后车重（吨）', after),
     formField('卸货磅单号', ticketNo),
-    formField('磅单照片引用', ticketPhoto),
+    ticketPhoto.field,
     formField('卸货时间', unloadedAt),
     formField('卸货现场封号', sealNo),
     formField('验封结果', sealCheck),
-    formField('验封照片引用', sealPhoto),
+    sealPhoto.field,
   );
   const noteField = formField('验封说明', sealNote);
   noteField.classList.add('full-field');
@@ -392,28 +451,44 @@ function unloadForm(order, fulfillment, reload) {
   const actions = element('div', undefined, 'form-actions');
   actions.append(submit);
   form.append(grid, abnormalNotice, actions, result);
-  bindSubmit(form, submit, '提交中…', result, async () => {
-    const beforeKg = kgFromTons(before.value);
-    const afterKg = kgFromTons(after.value);
-    if (beforeKg == null || afterKg == null || beforeKg <= afterKg)
-      throw new Error('请填写有效的卸前/卸后车重（吨，最多 3 位小数），卸前车重须大于卸后车重。');
-    if (!unloadedAt.value) throw new Error('请填写卸货时间。');
-    await tradingRequest('/api/orders/' + encodeURIComponent(order.id) + '/unload', {
-      method: 'POST',
-      body: {
-        unloadBeforeKg: beforeKg,
-        unloadAfterKg: afterKg,
-        unloadTicketNo: ticketNo.value.trim(),
-        unloadTicketPhotoRef: ticketPhoto.value.trim(),
-        unloadedAt: new Date(unloadedAt.value).toISOString(),
-        unloadSealNo: sealNo.value.trim(),
-        sealCheck: sealCheck.value,
-        ...(sealPhoto.value.trim() ? { sealCheckPhotoRef: sealPhoto.value.trim() } : {}),
-        ...(sealNote.value.trim() ? { sealCheckNote: sealNote.value.trim() } : {}),
-      },
-    });
-    reload();
-  });
+  bindSubmit(
+    form,
+    submit,
+    '提交中…',
+    result,
+    async () => {
+      const beforeKg = kgFromTons(before.value);
+      const afterKg = kgFromTons(after.value);
+      if (beforeKg == null || afterKg == null || beforeKg <= afterKg)
+        throw new Error('请填写有效的卸前/卸后车重（吨，最多 3 位小数），卸前车重须大于卸后车重。');
+      if (!unloadedAt.value) throw new Error('请填写卸货时间。');
+      if (ticketPhoto.isBusy() || sealPhoto.isBusy())
+        throw new Error('照片正在上传，请稍候再提交。');
+      const ticketRef = ticketPhoto.getRef();
+      if (!ticketRef) throw new Error('请先上传卸货磅单照片（点击或拖入图片）。');
+      const sealRef = sealPhoto.getRef();
+      if (sealCheck.value === 'ABNORMAL' && !sealRef)
+        throw new Error('验封异常须上传验封照片留证。');
+      if (sealCheck.value === 'ABNORMAL' && !sealNote.value.trim())
+        throw new Error('验封异常须填写验封说明。');
+      await tradingRequest('/api/orders/' + encodeURIComponent(order.id) + '/unload', {
+        method: 'POST',
+        body: {
+          unloadBeforeKg: beforeKg,
+          unloadAfterKg: afterKg,
+          unloadTicketNo: ticketNo.value.trim(),
+          unloadTicketPhotoRef: ticketRef,
+          unloadedAt: new Date(unloadedAt.value).toISOString(),
+          unloadSealNo: sealNo.value.trim(),
+          sealCheck: sealCheck.value,
+          ...(sealRef ? { sealCheckPhotoRef: sealRef } : {}),
+          ...(sealNote.value.trim() ? { sealCheckNote: sealNote.value.trim() } : {}),
+        },
+      });
+      reload();
+    },
+    '卸货与验封登记已提交',
+  );
   return form;
 }
 
@@ -511,13 +586,18 @@ function confirmSection(data, reload) {
         });
         if (!ok) return;
       }
-      await guardedSubmit(submit, '提交中…', async () => {
-        await tradingRequest('/api/orders/' + encodeURIComponent(order.id) + '/confirm-receipt', {
-          method: 'POST',
-          body: {},
-        });
-        reload();
-      });
+      await withLoading(
+        submit,
+        async () => {
+          await tradingRequest('/api/orders/' + encodeURIComponent(order.id) + '/confirm-receipt', {
+            method: 'POST',
+            body: {},
+          });
+          toast('已确认收货，等待卖家确认结算');
+          reload();
+        },
+        { label: '提交中…' },
+      );
     } catch (error) {
       result.dataset.kind = 'error';
       result.textContent = error.message;
@@ -565,19 +645,26 @@ function disputeForm(order, reload) {
   const actions = element('div', undefined, 'form-actions');
   actions.append(submit);
   form.append(grid, actions, result);
-  bindSubmit(form, submit, '提交中…', result, async () => {
-    await tradingRequest('/api/orders/' + encodeURIComponent(order.id) + '/dispute', {
-      method: 'POST',
-      body: {
-        category: category.value,
-        reason: reason.value.trim(),
-        evidenceKind: kind.value,
-        evidenceRef: ref.value.trim(),
-        ...(note.value.trim() ? { evidenceNote: note.value.trim() } : {}),
-      },
-    });
-    reload();
-  });
+  bindSubmit(
+    form,
+    submit,
+    '提交中…',
+    result,
+    async () => {
+      await tradingRequest('/api/orders/' + encodeURIComponent(order.id) + '/dispute', {
+        method: 'POST',
+        body: {
+          category: category.value,
+          reason: reason.value.trim(),
+          evidenceKind: kind.value,
+          evidenceRef: ref.value.trim(),
+          ...(note.value.trim() ? { evidenceNote: note.value.trim() } : {}),
+        },
+      });
+      reload();
+    },
+    '异议已提交，货款继续冻结，等待运营裁决',
+  );
   return form;
 }
 
@@ -695,13 +782,14 @@ async function renderDetail({ content, signal, reload }, orderId) {
   if (order.status === 'PENDING_ACCEPT') {
     const cancel = button('撤单（释放冻结）', 'button', 'button');
     const result = formResult();
-    cancel.addEventListener('click', async () => {
+    cancel.addEventListener('click', async (event) => {
       result.removeAttribute('data-kind');
       try {
-        await guardedSubmit(cancel, '撤单中…', () => cancelOrder(order, reload));
+        await withLoading(cancel, () => cancelOrder(order, reload), { label: '撤单中…', event });
       } catch (error) {
         result.dataset.kind = 'error';
         result.textContent = error.message;
+        toast(error.message, 'err');
       }
     });
     header.append(noticePanel('卖家尚未接单，可撤单；接单后撤单入口关闭。'), cancel, result);
@@ -844,6 +932,7 @@ async function renderDetail({ content, signal, reload }, orderId) {
   sections.push(eventsPanel);
 
   content.replaceChildren(...sections);
+  entrance(sections, { stagger: 70, delay: 60 });
 }
 
 export async function renderOrders(context) {

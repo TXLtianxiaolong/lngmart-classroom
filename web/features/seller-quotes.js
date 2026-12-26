@@ -1,9 +1,11 @@
 // 任务 01 卖家发布报价（add-seller-console-trading 1.1–1.2）：
+// UX 重做：entrance 级联、卡片悬浮、ambient 淡背景、toast 反馈、生效中脉搏点。
 // 报价列表（状态/剩余可供量/有效期/deliverBy）+ 发布表单（字段校验提示）；
 // 作废与作废并重发（二次确认、预填原参数、related 关联展示）。
 // 金额元展示/分传输、重量吨展示（≤3 位小数）/kg 传输；发布后刷新读回以 SQLite 为准。
 import { button, dataTable, element, formField } from '../ui.js';
 import { dateLabel } from './location-display.js';
+import { ambient, entrance, livingStyles, toast } from './living.js';
 import {
   confirmAction,
   fenFromYuan,
@@ -140,6 +142,8 @@ function publishPanel(data, options, onPublished) {
 }
 
 export async function showSellerQuotes(data, options) {
+  livingStyles();
+  ambient();
   sellerStyles();
   const siteNames = new Map((data.sourceDirectory ?? []).map((site) => [site.id, site.name]));
   let quotes = (await requestJson('/api/quotes', options)).quotes;
@@ -192,6 +196,7 @@ export async function showSellerQuotes(data, options) {
   function reportSuccess(message) {
     listNotice.textContent = message;
     listNotice.dataset.kind = 'success';
+    toast(message);
   }
 
   function actionCell(quote) {
@@ -253,5 +258,7 @@ export async function showSellerQuotes(data, options) {
   refreshList();
   const refreshHint = element('p', undefined, 'readonly-hint');
   refreshHint.textContent = '列表以课堂数据库为准；点击右上角「刷新」可重新读取。';
+  table.panel.classList.add('lv-lift');
+  entrance([publish.panel, table.panel], { stagger: 120, delay: 60 });
   return [publish.panel, listNotice, table.panel, refreshHint];
 }

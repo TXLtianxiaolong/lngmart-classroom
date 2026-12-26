@@ -155,3 +155,44 @@ export function confirmDialog({ title, lines, confirmLabel = '确认', cancelLab
     cancel.focus();
   });
 }
+
+// ---------- 即时校验（与服务端同式，前端先提示，服务端 422 仍原样展示） ----------
+
+// 车牌归一化后校验「省份简称 + 字母 + 5~6 位」，与 server/trading/fulfillment.js 同式。
+export function plateError(value) {
+  const core = String(value)
+    .replace(/[\s·•.-]/g, '')
+    .toUpperCase();
+  return /^[京津沪渝冀豫云辽黑湘皖鲁新苏浙赣鄂桂甘晋蒙陕吉闽贵粤青藏川宁琼使领][A-HJ-NP-Z][A-HJ-NP-Z0-9]{4,5}[A-HJ-NP-Z0-9挂学警港澳]$/.test(
+    core,
+  )
+    ? ''
+    : '车牌号格式应为「省份简称 + 字母 + 5~6 位」，如 苏E12345。';
+}
+
+export function phoneError(value) {
+  return /^1[3-9]\d{9}$/.test(String(value).replace(/\s/g, ''))
+    ? ''
+    : '手机号应为 11 位有效手机号，如 13812345678。';
+}
+
+// 输入即时反馈：非空时校验，错误红框 + 文字提示；返回 run() 供提交前复查。
+export function instantFeedback(control, check) {
+  const error = element('p', undefined, 'field-error');
+  error.hidden = true;
+  const host = control.closest('.form-field') ?? control.parentElement;
+  host.append(error);
+  // 错误提示挂在字段内会改变 label 可及名称；固定 aria-label 保持控件可稳定定位。
+  const labelText = host.querySelector('.field-label')?.textContent;
+  if (labelText) control.setAttribute('aria-label', labelText);
+  const run = () => {
+    const message = control.value.trim() === '' ? '' : check(control.value);
+    control.classList.toggle('invalid', Boolean(message));
+    error.hidden = !message;
+    error.textContent = message;
+    return !message;
+  };
+  control.addEventListener('input', run);
+  control.addEventListener('blur', run);
+  return run;
+}

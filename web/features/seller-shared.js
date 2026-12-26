@@ -1,9 +1,11 @@
 // 卖家交易页共享组件（add-seller-console-trading）：
-// 单位换算（元/分、吨/千克）、状态与标记徽标、请求封装、防重复提交与二次确认弹窗。
+// 单位换算（元/分、吨/千克）、状态与标记徽标、请求封装、防重复提交与二次确认弹窗；
+// UX 重做：待办横幅/摘要带/双列平衡布局/紧凑 kv、真实图片上传、车牌/手机号即时格式提示。
 // 金额元展示/分传输，重量吨展示（≤3 位小数）/kg 传输；派生值一律只读展示服务端结果。
 import { button, element, formatYuan } from '../ui.js';
 import { icon } from '../icons.js';
 import { dateLabel } from './location-display.js';
+import { attachDropzone, livingStyles, pulseDot, toast } from './living.js';
 
 // 卖家页专用补充样式：复用 tokens.css 设计变量，经静态白名单放行的 JS 注入，
 // 不改动共享 CSS 文件。标记同时提供文字与颜色（开发标准「文字与颜色」检查项）。
@@ -39,17 +41,67 @@ const sellerStyleText = `
 .evidence-item { border-top: 1px solid var(--color-border); padding: 10px 0; display: grid; gap: 4px; font-size: 13px; overflow-wrap: anywhere; }
 .evidence-item .meta { color: var(--color-muted); }
 .evidence-empty { color: var(--color-muted); font-size: 13px; padding: 10px 0; border-top: 1px solid var(--color-border); }
-.seller-timeline { list-style: none; padding: 0; display: grid; }
-.seller-timeline li { display: grid; grid-template-columns: minmax(128px, auto) minmax(0, 1fr); gap: 12px; padding: 10px 0; border-top: 1px solid var(--color-border); font-size: 13px; }
-.seller-timeline time { color: var(--color-muted); white-space: nowrap; }
-.seller-timeline .actor { color: var(--color-muted); }
+.seller-timeline { list-style: none; padding: 0 0 0 20px; display: grid; position: relative; }
+.seller-timeline::before { content: ''; position: absolute; left: 5px; top: 8px; bottom: 8px; width: 2px; background: var(--color-border); }
+.seller-timeline li { position: relative; padding: 0 0 14px; font-size: 13px; }
+.seller-timeline li:last-child { padding-bottom: 2px; }
+.seller-timeline li::before { content: ''; position: absolute; left: -18px; top: 4px; width: 10px; height: 10px; border-radius: 50%; background: var(--color-accent); border: 2px solid var(--color-surface); box-shadow: 0 0 0 2px var(--color-accent-soft); }
+.seller-timeline li.done::before { background: var(--color-success); box-shadow: 0 0 0 2px var(--color-success-surface); }
+.seller-timeline .tt { font-weight: 700; }
+.seller-timeline .ts { color: var(--color-muted); font-size: 12px; }
+.seller-timeline .actor { color: var(--color-muted); font-weight: 500; }
+.badge.live::before { display: none; }
+.seller-todo { display: flex; align-items: center; gap: 18px; padding: 18px 22px; border: 1px solid #ecd9a8; border-radius: var(--radius-card); background: linear-gradient(135deg, var(--color-warning-surface), var(--color-surface) 75%); box-shadow: 0 1px 2px rgba(16, 33, 58, 0.04), 0 8px 24px rgba(16, 33, 58, 0.06); }
+.seller-todo.ok { border-color: #bfe6d4; background: linear-gradient(135deg, var(--color-success-surface), var(--color-surface) 75%); }
+.seller-todo .n { font-size: 34px; font-weight: 800; color: var(--color-warning); line-height: 1; font-variant-numeric: tabular-nums; }
+.seller-todo.ok .n { color: var(--color-success); font-size: 26px; }
+.seller-todo .t { font-weight: 800; font-size: 15px; display: flex; align-items: center; gap: 8px; }
+.seller-todo .d { font-size: 13px; color: var(--color-muted); margin-top: 2px; overflow-wrap: anywhere; }
+.seller-todo .button { margin-left: auto; flex: none; }
+.seller-summary { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 1px; background: var(--color-border); border: 1px solid var(--color-border); border-radius: var(--radius-card); overflow: hidden; box-shadow: 0 1px 2px rgba(16, 33, 58, 0.04), 0 8px 24px rgba(16, 33, 58, 0.06); }
+.seller-summary .cell { background: var(--color-surface); padding: 14px 16px; min-width: 0; }
+.seller-summary .ck { font-size: 12px; color: var(--color-muted); }
+.seller-summary .cv { font-size: 17px; font-weight: 750; margin-top: 4px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.seller-summary .cv.small { font-size: 14px; }
+.seller-grid2 { display: grid; grid-template-columns: 1.05fr 0.95fr; gap: var(--space-4); align-items: start; }
+.seller-side { display: grid; gap: var(--space-4); position: sticky; top: 16px; min-width: 0; }
+.seller-groups { display: grid; gap: 12px; }
+.seller-group-label { font-size: 12px; font-weight: 700; color: var(--color-muted); letter-spacing: 0.04em; }
+.seller-divider { border-top: 1px solid var(--color-border); }
+.seller-kv { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 22px; }
+.seller-kv .k { font-size: 12px; color: var(--color-muted); }
+.seller-kv .v { font-size: 14px; font-weight: 600; margin-top: 2px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.seller-kv .span2 { grid-column: 1 / -1; }
+.seller-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.seller-chip { background: var(--color-canvas); border: 1px solid var(--color-border); border-radius: 999px; padding: 5px 12px; font-size: 12.5px; color: var(--color-muted); }
+.seller-chip b { color: var(--color-text); font-weight: 700; }
+.button.block { width: 100%; }
+.button.lg { padding: 13px 24px; font-size: 15px; }
+.seller-side .seller-actions { display: grid; gap: 10px; }
+.field-hint { color: var(--color-muted); font-size: 12px; }
+.field-hint.bad { color: var(--color-danger); font-weight: 600; }
+.lv-drop.bad { border-color: var(--color-danger); background: var(--color-danger-surface); }
+.lv-drop.busy { opacity: 0.7; pointer-events: none; }
+.seller-photo-link { display: inline-flex; align-items: center; gap: 8px; }
+.seller-photo-link img { width: 44px; height: 44px; border-radius: 8px; object-fit: cover; border: 1px solid var(--color-border); }
+@media (max-width: 940px) {
+  .seller-grid2 { grid-template-columns: minmax(0, 1fr); }
+  .seller-side { position: static; }
+  .seller-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 @media (max-width: 700px) {
   .seller-evidence { grid-template-columns: minmax(0, 1fr); }
-  .seller-timeline li { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+}
+@media (max-width: 560px) {
+  .seller-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .seller-kv { grid-template-columns: minmax(0, 1fr); }
+  .seller-todo { flex-wrap: wrap; }
+  .seller-todo .button { margin-left: 0; width: 100%; }
 }
 `;
 
 export function sellerStyles() {
+  livingStyles();
   if (document.getElementById('seller-trading-styles')) return;
   const style = element('style');
   style.id = 'seller-trading-styles';
@@ -150,18 +202,29 @@ export const orderStatusLabels = {
   CANCELLED: '已撤单',
 };
 
-export function orderBadge(status) {
+// live=true 时以克制的脉搏点替代静态圆点（详情摘要/待办用，列表保持静态）。
+export function orderBadge(status, { live = false } = {}) {
   const label = orderStatusLabels[status] ?? '待核对';
-  if (status === 'COMPLETED') return element('span', label, 'badge positive');
-  if (status === 'DISPUTED') return element('span', label, 'badge danger');
-  if (status === 'REJECTED' || status === 'CANCELLED') return element('span', label, 'badge muted');
-  return element('span', label, 'badge info');
+  const closed = ['COMPLETED', 'REJECTED', 'CANCELLED'].includes(status);
+  const kind =
+    status === 'COMPLETED'
+      ? 'positive'
+      : status === 'DISPUTED'
+        ? 'danger'
+        : closed
+          ? 'muted'
+          : 'info';
+  const badge = element('span', label, 'badge ' + kind + (live && !closed ? ' live' : ''));
+  if (live && !closed) badge.prepend(pulseDot(status === 'DISPUTED' ? 'warn' : ''));
+  return badge;
 }
 
 export function quoteBadge(quote) {
   if (quote.status === 'VOIDED') return element('span', '已作废', 'badge muted');
   if (Date.parse(quote.expiresAt) <= Date.now()) return element('span', '已过期', 'badge warning');
-  return element('span', '生效中', 'badge positive');
+  const badge = element('span', '生效中', 'badge positive live');
+  badge.prepend(pulseDot('green'));
+  return badge;
 }
 
 const flagKinds = {
@@ -377,8 +440,16 @@ function readFields(grid) {
   for (const control of grid.querySelectorAll('input[name], select[name], textarea[name]')) {
     const value = control.value.trim();
     if (control.required && !value) {
-      const label = control.labels?.[0]?.querySelector('.field-label')?.textContent ?? '必填项';
-      invalid(control.name, (control.tagName === 'SELECT' ? '请选择' : '请填写') + label + '。');
+      const label =
+        control.dataset.fieldLabel ??
+        control.labels?.[0]?.querySelector('.field-label')?.textContent ??
+        '必填项';
+      const verb = control.dataset.upload
+        ? '请上传'
+        : control.tagName === 'SELECT'
+          ? '请选择'
+          : '请填写';
+      invalid(control.name, verb + label + '。');
     }
     values[control.name] = value;
   }
@@ -400,12 +471,14 @@ export function sellerForm({ submitLabel, busyLabel = '提交中…', onSubmit }
     error.textContent = '';
     error.removeAttribute('data-kind');
     grid.querySelector('[aria-invalid]')?.removeAttribute('aria-invalid');
+    for (const drop of grid.querySelectorAll('.lv-drop.bad')) drop.classList.remove('bad');
   }
   function report(problem) {
     showFormError(error, problem);
     const control = problem.field && grid.querySelector('[name="' + problem.field + '"]');
     if (control) {
       control.setAttribute('aria-invalid', 'true');
+      control.closest('.form-field')?.querySelector('.lv-drop')?.classList.add('bad');
       control.focus();
     }
   }
@@ -475,19 +548,236 @@ export function readonlyField(label, value, hint) {
   return field;
 }
 
-export function timelineList(events) {
+// 时间线：已发生事件为完成态绿点，末尾追加当前状态（脉搏点），重要进度一眼可读。
+export function timelineList(events, currentLabel) {
   const list = element('ul', undefined, 'seller-timeline');
   for (const event of events) {
-    const item = element('li');
-    const time = element('time', dateLabel(event.createdAt));
-    time.dateTime = event.createdAt;
-    const description = element('span');
-    description.append(
-      element('strong', eventLabels[event.action] ?? event.action),
+    const item = element('li', undefined, 'done');
+    const title = element('div', undefined, 'tt');
+    title.append(
+      document.createTextNode(eventLabels[event.action] ?? event.action),
       element('span', ' · ' + (roleLabels[event.actorRole] ?? event.actorRole), 'actor'),
     );
-    item.append(time, description);
+    const time = element('time', dateLabel(event.createdAt), 'ts');
+    time.dateTime = event.createdAt;
+    const meta = element('div', undefined, 'ts');
+    meta.append(time);
+    item.append(title, meta);
+    list.append(item);
+  }
+  if (currentLabel) {
+    const item = element('li');
+    const title = element('div', currentLabel, 'tt');
+    title.prepend(pulseDot());
+    title.style.display = 'flex';
+    title.style.alignItems = 'center';
+    title.style.gap = '7px';
+    item.append(title, element('div', '当前状态', 'ts'));
     list.append(item);
   }
   return list;
+}
+
+// ---------- UX 重做：摘要带 / 分组 kv / chips ----------
+
+// 顶部摘要带：状态/采购量/到站价/冻结/要求到站/停留，一眼扫完关键事实。
+export function summaryStrip(cells) {
+  const strip = element('div', undefined, 'seller-summary');
+  for (const cell of cells) {
+    const box = element('div', undefined, 'cell');
+    box.append(element('div', cell.label, 'ck'));
+    const value = element('div', undefined, 'cv' + (cell.small ? ' small' : ''));
+    if (cell.value instanceof Node) value.append(cell.value);
+    else value.textContent = cell.value ?? '—';
+    box.append(value);
+    strip.append(box);
+  }
+  return strip;
+}
+
+// 分组紧凑 kv：groups = [{ label, pairs: [[k, v, span2?]] }]，组间细分隔线。
+export function kvGroups(groups) {
+  const wrap = element('div', undefined, 'seller-groups');
+  groups.forEach((group, index) => {
+    if (index) wrap.append(element('div', undefined, 'seller-divider'));
+    wrap.append(element('div', group.label, 'seller-group-label'));
+    const grid = element('div', undefined, 'seller-kv');
+    for (const [key, value, span2] of group.pairs) {
+      const cell = element('div', undefined, span2 ? 'span2' : undefined);
+      cell.append(element('div', key, 'k'));
+      const v = element('div', undefined, 'v');
+      if (value instanceof Node) v.append(value);
+      else v.textContent = value ?? '—';
+      cell.append(v);
+      grid.append(cell);
+    }
+    wrap.append(grid);
+  });
+  return wrap;
+}
+
+// 接单核对 chips：label + 加粗事实值。
+export function chipsRow(items) {
+  const row = element('div', undefined, 'seller-chips');
+  for (const [label, value] of items) {
+    const chip = element('span', undefined, 'seller-chip');
+    chip.append(document.createTextNode(label + ' '), element('b', value));
+    row.append(chip);
+  }
+  return row;
+}
+
+// ---------- 车牌 / 手机号即时格式提示（服务端仍是最终权威） ----------
+
+const platePattern =
+  /^[京津沪渝冀豫云辽黑湘皖鲁新苏浙赣鄂桂甘晋蒙陕吉闽贵粤青藏川宁琼使领][A-HJ-NP-Z][A-HJ-NP-Z0-9]{4,5}[A-HJ-NP-Z0-9挂学警港澳]$/;
+
+export function plateFormatOk(value) {
+  return platePattern.test(value.replace(/[\s·•.-]/g, '').toUpperCase());
+}
+
+export function phoneFormatOk(value) {
+  return /^1[3-9]\d{9}$/.test(value.replace(/\s/g, ''));
+}
+
+// 输入即时提示：空值/格式正确显示常规 hint，错误显示服务端同款文案；
+// 不拦截提交，服务端 422 文案仍会展示在表单错误位（前端提示 + 服务端权威）。
+export function formatHint(control, { kind, hint }) {
+  const note = element('small', hint, 'field-hint');
+  control.closest('.form-field')?.append(note);
+  const errorText =
+    kind === 'plate'
+      ? '车牌号格式应为「省份简称 + 字母 + 5~6 位」，如 苏E12345。'
+      : '司机手机号应为 11 位有效手机号，如 13812345678。';
+  const check = () => {
+    const value = control.value.trim();
+    const ok = !value || (kind === 'plate' ? plateFormatOk(value) : phoneFormatOk(value));
+    note.textContent = ok ? hint : errorText;
+    note.classList.toggle('bad', !ok);
+    if (ok) control.removeAttribute('aria-invalid');
+    else control.setAttribute('aria-invalid', 'true');
+  };
+  control.addEventListener('input', () => queueMicrotask(check));
+  check();
+  return note;
+}
+
+// ---------- 真实图片上传（POST /api/uploads → ref 随表单提交） ----------
+
+export async function uploadImage(file, options) {
+  const dataUrl = await new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(new Error('读取图片失败，请重试。'));
+    reader.readAsDataURL(file);
+  });
+  const dataBase64 = String(dataUrl).split(',')[1];
+  return requestJson('/api/uploads', options, {
+    method: 'POST',
+    body: { name: file.name, type: file.type, dataBase64 },
+  });
+}
+
+function photoThumb(result, onRemove) {
+  const thumb = element('div', undefined, 'lv-thumb');
+  const img = element('img');
+  img.src = result.url;
+  img.alt = result.name;
+  const remove = element('span', '×', 'x');
+  remove.title = '移除照片';
+  remove.addEventListener('click', onRemove);
+  thumb.append(img, remove);
+  return thumb;
+}
+
+// 上传字段：隐藏 input[name] 保存 ref（required，未上传本地拦截「请上传…」），
+// 拖拽/点击选择 → FileReader.readAsDataURL → POST /api/uploads → 缩略图 + toast。
+export function photoUploadField({
+  name,
+  label,
+  options,
+  hint = '支持 JPG / PNG / WebP，单张 ≤ 5MB',
+}) {
+  const field = element('div', undefined, 'form-field seller-photo-field');
+  const hidden = element('input');
+  hidden.type = 'hidden';
+  hidden.name = name;
+  hidden.required = true;
+  hidden.dataset.fieldLabel = label;
+  hidden.dataset.upload = '1';
+  const picker = element('input');
+  picker.type = 'file';
+  picker.accept = 'image/jpeg,image/png,image/webp';
+  picker.hidden = true;
+  picker.dataset.photo = name;
+  const drop = element('div', undefined, 'lv-drop');
+  const dropTitle = element('div', '点击或拖拽上传' + label, 't');
+  drop.append(element('div', '⬆', 'ic'), dropTitle, element('div', hint, 's'));
+  const thumbs = element('div', undefined, 'lv-thumbs');
+  const status = element('small', '', 'field-hint');
+  field.append(element('span', label, 'field-label'), hidden, picker, drop, thumbs, status);
+  let busy = false;
+  function fail(message) {
+    status.textContent = message;
+    status.classList.add('bad');
+    toast(message, 'err');
+  }
+  async function handle(files) {
+    const file = files[0];
+    if (!file || busy) return;
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type))
+      return fail('仅支持 JPG / PNG / WebP 图片。');
+    if (file.size > 5 * 1024 * 1024) return fail('图片不能超过 5MB。');
+    busy = true;
+    drop.classList.add('busy');
+    status.classList.remove('bad');
+    status.textContent = '正在上传 ' + file.name + ' …';
+    try {
+      const result = await uploadImage(file, options);
+      hidden.value = result.ref;
+      hidden.dispatchEvent(new Event('input', { bubbles: true }));
+      thumbs.replaceChildren(
+        photoThumb(result, () => {
+          hidden.value = '';
+          thumbs.replaceChildren();
+          dropTitle.textContent = '点击或拖拽上传' + label;
+          status.textContent = '已移除，请重新上传。';
+        }),
+      );
+      dropTitle.textContent = '点击或拖拽可替换' + label;
+      status.textContent =
+        '已上传：' +
+        result.name +
+        '（' +
+        Math.max(1, Math.round(result.size / 1024)) +
+        ' KB），引用随表单提交。';
+      toast(label + '已上传');
+    } catch (problem) {
+      fail(problem.message);
+    } finally {
+      busy = false;
+      drop.classList.remove('busy');
+      picker.value = '';
+    }
+  }
+  attachDropzone(drop, { onFiles: handle, input: picker });
+  picker.addEventListener('change', () => handle([...picker.files]));
+  return field;
+}
+
+// 凭证引用只读展示：/uploads/ 真实图片给缩略图链接，其余保持原文 code。
+export function photoRefNode(ref) {
+  if (!ref) return '—';
+  if (/^\/uploads\/[A-Za-z0-9_-]+\.(?:jpg|jpeg|png|webp)$/.test(ref)) {
+    const link = element('a', undefined, 'seller-photo-link');
+    link.href = ref;
+    link.target = '_blank';
+    link.rel = 'noopener';
+    const img = element('img');
+    img.src = ref;
+    img.alt = '凭证照片';
+    link.append(img, element('code', ref));
+    return link;
+  }
+  return element('code', ref);
 }

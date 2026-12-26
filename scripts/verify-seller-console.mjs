@@ -1,8 +1,11 @@
 // 卖家后台浏览器验收（add-seller-console-trading）：Playwright(msedge) 桌面 + 390px。
+// UX 重做点验：待办聚焦横幅、摘要带平衡布局、一键接单、磅单/封签真实上传（含类型错误态）、
+// 车牌/手机号即时提示与服务端 422 文案、装货照片缺失本地拦截。
 // 造数走同源 API（运营到账→卖家发报价→买家下单→卖家接单履约→确认结算），
 // 页面操作用真实点击；截图存 docs/verification/add-seller-console-trading/。
 // 课堂基准：到站价 4,000 元/吨（出厂 3,800 + 运费 200）、20 吨冻结 80,000 元、
 // 按装 80,000 / 按卸 79,600 差 400 元（O1 实收 19.9 吨对照）。
+import { Buffer } from 'node:buffer';
 import console from 'node:console';
 import process from 'node:process';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -21,9 +24,26 @@ function check(ok, label) {
 }
 
 async function shoot(page, name) {
+  await page.waitForTimeout(1100); // 等 entrance 级联与 countUp 停住再截图
   shots.push(...(await capture(page, dir, name)));
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.waitForTimeout(120);
+}
+
+// 1×1 PNG（真实上传用）；上传走页面 FileReader → POST /api/uploads → ref 随表单提交。
+const pngBuffer = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+  'base64',
+);
+async function uploadPhoto(page, name, file = 'ticket.png') {
+  await page
+    .locator('input[data-photo="' + name + '"]')
+    .setInputFiles({ name: file, mimeType: 'image/png', buffer: pngBuffer });
+  await page.waitForFunction(
+    (n) => document.querySelector('input[name="' + n + '"]')?.value.startsWith('/uploads/'),
+    name,
+    { timeout: 20000 },
+  );
 }
 
 async function waitText(page, text) {
@@ -264,13 +284,24 @@ try {
     );
     await page.goto(origin + '/?page=seller-orders', { waitUntil: 'networkidle' });
     await waitText(page, o1.orderNo);
+    await waitText(page, '单待你接单');
+    await waitText(page, '立即处理');
     await shoot(page, 'seller-orders-list');
+    await page.getByRole('button', { name: '立即处理 →' }).click();
+    await waitText(page, '接单即承诺');
+    check(true, '待办横幅「立即处理」直达待接单详情');
+    await shoot(page, 'seller-orders-todo-detail');
+    await page.getByRole('button', { name: '返回订单列表' }).click();
+    await waitText(page, o1.orderNo);
     await page
       .locator('tr', { hasText: o1.orderNo })
       .getByRole('button', { name: '查看订单 ' + o1.orderNo + ' 详情' })
       .click();
     await waitText(page, '接单即承诺');
     await waitText(page, '要求到站时间');
+    await waitText(page, '到站价（元/吨）');
+    await waitText(page, '冻结金额（元）');
+    await waitText(page, '价格与口径');
     await shoot(page, 'seller-order-pending-accept');
 
     await deposit(api, 'PAY-V-002', 8_000_000);
@@ -291,12 +322,32 @@ try {
 
     // ---------- 2.2 接单 / 报备可改 / 开始配送 ----------
     await openOrder(page, origin, o1.id);
-    await page.getByRole('button', { name: '接单', exact: true }).click();
+    await page.getByRole('button', { name: '✓ 接单并承诺时效' }).click();
     await waitText(page, '已接单，双方状态更新');
     await shoot(page, 'seller-order-accepted');
-    await page.locator('input[name="vehiclePlate"]').fill('苏A10001');
+    await page.goto(origin + '/?page=seller-orders', { waitUntil: 'networkidle' });
+    await waitText(page, '单待你处理'); // o1 已接单待装货 → 待办横幅换口径
+    await shoot(page, 'seller-orders-todo-mixed');
+    await openOrder(page, origin, o1.id);
+    // 车牌/手机号即时提示 + 服务端 422 文案（前端提示不拦截，服务端权威）
+    await page.locator('input[name="vehiclePlate"]').fill('苏E·1234');
+    await waitText(page, '车牌号格式应为「省份简称 + 字母 + 5~6 位」');
     await page.locator('input[name="driverName"]').fill('张师傅');
+    await page.locator('input[name="driverPhone"]').fill('1380000000');
+    await waitText(page, '司机手机号应为 11 位有效手机号');
     await page.locator('input[name="driverPhone"]').fill('13800000000');
+    await page.getByRole('button', { name: '报备车辆' }).click();
+    await page.waitForFunction(
+      () =>
+        document
+          .querySelector('.seller-form .form-result[data-kind="error"]')
+          ?.textContent.includes('车牌号格式应为'),
+      undefined,
+      { timeout: 20000 },
+    );
+    check(true, '车牌格式错误：即时提示 + 服务端 422 文案展示');
+    await shoot(page, 'seller-order-plate-invalid');
+    await page.locator('input[name="vehiclePlate"]').fill('苏A10001');
     await page.getByRole('button', { name: '报备车辆' }).click();
     await waitText(page, '派车报备成功');
     await page.locator('input[name="vehiclePlate"]').fill('苏A20002');
@@ -312,9 +363,21 @@ try {
     await page.locator('input[name="loadBeforeTons"]').fill('15.5');
     await page.locator('input[name="loadAfterTons"]').fill('36');
     await page.locator('input[name="loadTicketNo"]').fill('BD-V-001');
-    await page.locator('input[name="loadTicketPhotoRef"]').fill('photos/load-v-001.jpg');
     await page.locator('input[name="sealNo"]').fill('QF-0001');
-    await page.locator('input[name="sealPhotoRef"]').fill('photos/seal-v-001.jpg');
+    await page.getByRole('button', { name: '提交装货登记' }).click();
+    await waitText(page, '请上传磅单照片。');
+    await shoot(page, 'seller-order-load-photo-required');
+    await page.locator('input[data-photo="loadTicketPhotoRef"]').setInputFiles({
+      name: 'note.txt',
+      mimeType: 'text/plain',
+      buffer: Buffer.from('not an image'),
+    });
+    await waitText(page, '仅支持 JPG / PNG / WebP 图片。');
+    await shoot(page, 'seller-order-upload-type-error');
+    await uploadPhoto(page, 'loadTicketPhotoRef', 'load-v-001.png');
+    await uploadPhoto(page, 'sealPhotoRef', 'seal-v-001.png');
+    check((await page.locator('.lv-thumb img').count()) === 2, '磅单/封签照片真实上传后显示缩略图');
+    await shoot(page, 'seller-order-load-uploaded');
     await page.getByRole('button', { name: '提交装货登记' }).click();
     await waitText(page, '超过装货上限');
     await shoot(page, 'seller-order-load-cap-error');
@@ -322,6 +385,16 @@ try {
     await page.getByRole('button', { name: '提交装货登记' }).click();
     await waitText(page, '装货登记成功：实装量 20 吨');
     await waitText(page, '实装量（吨，服务端算差）');
+    check(
+      (await page.locator('.seller-photo-link img').count()) >= 2,
+      '装货详情只读展示真实照片缩略图',
+    );
+    const o1Loaded = (await api('seller', 'GET', '/api/orders/' + o1.id)).data;
+    check(
+      o1Loaded.fulfillments.at(-1).loadTicketPhotoRef.startsWith('/uploads/') &&
+        o1Loaded.fulfillments.at(-1).sealPhotoRef.startsWith('/uploads/'),
+      '上传 ref 已随装货表单落库',
+    );
     await shoot(page, 'seller-order-loaded');
 
     // ---------- 2.3 配送缺卸货被拒 + 卸货只读 + 提交结算量 ----------
@@ -535,9 +608,9 @@ try {
     await page.locator('input[name="loadBeforeTons"]').fill('15.5');
     await page.locator('input[name="loadAfterTons"]').fill('25.5');
     await page.locator('input[name="loadTicketNo"]').fill('BD-V-007');
-    await page.locator('input[name="loadTicketPhotoRef"]').fill('photos/load-v-007.jpg');
     await page.locator('input[name="sealNo"]').fill('QF-0007');
-    await page.locator('input[name="sealPhotoRef"]').fill('photos/seal-v-007.jpg');
+    await uploadPhoto(page, 'loadTicketPhotoRef', 'load-v-007.png');
+    await uploadPhoto(page, 'sealPhotoRef', 'seal-v-007.png');
     await page.getByRole('button', { name: '提交装货登记' }).click();
     await waitText(page, '装货登记成功：实装量 10 吨');
     await waitText(page, '自提单装货即完成交货');

@@ -695,16 +695,10 @@ test('分发器横切：写方法 READ_ONLY 403、无/坏 token 401、错误统�
   );
 });
 
-test('桩阶段真实分发器不认领任何路径，底座既有语义保持', async (t) => {
+test('分发器不认领底座与未知路径，底座既有语义保持', async (t) => {
   const db = openClassroomDatabase(':memory:');
   t.after(() => db.close());
-  for (const path of [
-    '/api/orders',
-    '/api/quotes',
-    '/api/deposits',
-    '/api/bootstrap',
-    '/api/health',
-  ])
+  for (const path of ['/api/bootstrap', '/api/health', '/api/unknown-trading'])
     for (const method of ['GET', 'POST']) {
       const attempt = probeContext(db, { method, path });
       assert.equal(await dispatchTrading(attempt.context), null, method + ' ' + path);
@@ -726,12 +720,12 @@ async function withServer(options, run) {
   }
 }
 
-test('HTTP：桩模块不新增端点，未知 API 仍 404，只读实例底座行为不变', async () => {
+test('HTTP：未知 API 仍 404，底座与只读实例行为不变', async () => {
   await withServer({ dbPath: ':memory:' }, async (origin) => {
-    const noToken = await fetch(origin + '/api/orders');
+    const noToken = await fetch(origin + '/api/unknown-trading');
     assert.equal(noToken.status, 404);
     assert.equal((await noToken.json()).error.code, 'NOT_FOUND');
-    const withToken = await fetch(origin + '/api/orders', {
+    const withToken = await fetch(origin + '/api/unknown-trading', {
       method: 'POST',
       headers: { Authorization: 'Bearer classroom-buyer', 'Content-Type': 'application/json' },
       body: '{}',

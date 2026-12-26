@@ -221,8 +221,6 @@ test('交易菜单保留原地址，初始版不提供交易页面脚本及业�
       assert.equal(feature.status, 404, page);
     }
     for (const [role, path] of [
-      ['seller', '/api/quotes'],
-      ['buyer', '/api/quotes?deliveryAddressId=address-01'],
       ['seller', '/api/orders'],
       ['buyer', '/api/orders'],
       ['ops', '/api/ledger'],
@@ -238,8 +236,6 @@ test('交易菜单保留原地址，初始版不提供交易页面脚本及业�
 test('classroom trade pages do not expose transaction writes', async () => {
   await withServer(':memory:', async (origin) => {
     const writeEndpoints = [
-      ['seller', '/api/quotes'],
-      ['ops', '/api/deposits'],
       ['buyer', '/api/orders'],
       ['seller', '/api/orders/classroom-order/confirm'],
       ['seller', '/api/orders/classroom-order/fulfill'],

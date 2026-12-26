@@ -17,6 +17,7 @@ CREATE TABLE quotes (
   deliver_by TEXT,
   expires_at TEXT NOT NULL,
   status TEXT NOT NULL CHECK (status IN ('ACTIVE', 'VOIDED')),
+  voided_at TEXT,
   related_quote_id TEXT REFERENCES quotes(id),
   request_id TEXT,
   created_at TEXT NOT NULL,

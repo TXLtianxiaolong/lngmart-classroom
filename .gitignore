@@ -6,4 +6,5 @@ output/
 .env
 .env.*
 .DS_Store
+.vs/
 *.log

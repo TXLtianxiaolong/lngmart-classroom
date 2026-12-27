@@ -8,6 +8,7 @@ import { CatalogError, setupSeller, writeCatalog } from './catalog.js';
 import { findIdentity, readBootstrap, readSetup } from './bootstrap.js';
 import { openClassroomDatabase } from './database.js';
 import { createGeocoder } from './geocode.js';
+import { handleTrade } from './trade.js';
 
 const index = { file: 'index.html', type: 'text/html; charset=utf-8' };
 const buyerIndex = { file: 'buyer/index.html', type: 'text/html; charset=utf-8' };
@@ -19,6 +20,7 @@ const staticFiles = new Map([
   ['/buyer/', buyerIndex],
   ['/buyer/index.html', buyerIndex],
   ['/buyer/styles.css', { file: 'buyer/styles.css', type: 'text/css; charset=utf-8' }],
+  ['/buyer/trade.css', { file: 'buyer/trade.css', type: 'text/css; charset=utf-8' }],
   ['/', index],
   ['/index.html', index],
   ['/tokens.css', { file: 'tokens.css', type: 'text/css; charset=utf-8' }],
@@ -46,6 +48,7 @@ const staticFiles = new Map([
     'setup.js',
     'buyer/app.js',
     'buyer/profile.js',
+    'buyer/trade.js',
     'icons.js',
     'ui.js',
     'location-map.js',
@@ -55,6 +58,7 @@ const staticFiles = new Map([
     'features/sources.js',
     'features/routes.js',
     'features/ops-accounts.js',
+    'features/trade-backoffice.js',
   ].map((file) => ['/' + file, { file, type: 'text/javascript; charset=utf-8' }]),
 ]);
 
@@ -73,6 +77,11 @@ function sendError(response, status, code, message, headers) {
 
 async function handleRequest(db, request, response, settings) {
   const path = request.url?.split('?', 1)[0];
+  if (
+    path?.startsWith('/api/') &&
+    (await handleTrade(db, request, response, settings, sendJson, sendError))
+  )
+    return;
   const catalog = /^\/api\/(delivery-addresses|source-sites|routes)(?:\/([a-zA-Z0-9_-]+))?$/.exec(
     path,
   );
@@ -144,7 +153,7 @@ async function handleRequest(db, request, response, settings) {
         );
       return sendJson(response, 200, result);
     }
-    sendJson(response, 200, { ...data, catalogWritable });
+    sendJson(response, 200, { ...data, catalogWritable, tradeWritable: !settings.readOnly });
     return;
   }
 

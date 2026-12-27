@@ -223,7 +223,7 @@ function readOps(db) {
   };
 }
 
-function readWorkspace(db, authorization) {
+export function readWorkspace(db, authorization) {
   const identity = findIdentity(db, authorization);
   if (!identity) return undefined;
 

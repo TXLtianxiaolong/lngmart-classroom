@@ -1,6 +1,7 @@
 import { showSourceDetail, showSources } from './features/sources.js';
 import { showRouteDetail, showRoutes } from './features/routes.js';
 import { showOpsAccounts } from './features/ops-accounts.js';
+import { renderBackofficeTrade } from './features/trade-backoffice.js';
 import {
   directoryLink,
   locationBadge,
@@ -18,6 +19,7 @@ const menuIcons = {
   'ops-deposits': 'deposit',
   'ops-accounts': 'building',
   'ops-ledger': 'receipt',
+  'ops-reset': 'refresh',
 };
 
 const workspaces = {
@@ -36,7 +38,10 @@ const workspaces = {
     label: '运营工作台',
     token: 'classroom-ops',
     entry: 'ops-accounts',
-    sections: [{ title: '财务管理', pages: ['ops-deposits', 'ops-accounts', 'ops-ledger'] }],
+    sections: [
+      { title: '财务管理', pages: ['ops-deposits', 'ops-accounts', 'ops-ledger'] },
+      { title: '课堂工具', pages: ['ops-reset'] },
+    ],
   },
 };
 
@@ -73,17 +78,17 @@ const pages = {
   'seller-quotes': {
     role: 'seller',
     title: '发布报价',
-    pending: true,
+    render: (data, options) => renderBackofficeTrade('seller-quotes', data, options),
   },
   'seller-orders': {
     role: 'seller',
     title: '订单履约',
-    pending: true,
+    render: (data, options) => renderBackofficeTrade('seller-orders', data, options),
   },
   'ops-deposits': {
     role: 'ops',
     title: '到账登记',
-    pending: true,
+    render: (data, options) => renderBackofficeTrade('ops-deposits', data, options),
   },
   'ops-accounts': {
     role: 'ops',
@@ -94,7 +99,12 @@ const pages = {
   'ops-ledger': {
     role: 'ops',
     title: '资金流水',
-    pending: true,
+    render: (data, options) => renderBackofficeTrade('ops-ledger', data, options),
+  },
+  'ops-reset': {
+    role: 'ops',
+    title: '重置测试数据',
+    render: (data, options) => renderBackofficeTrade('ops-reset', data, options),
   },
 };
 

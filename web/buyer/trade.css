@@ -1,0 +1,47 @@
+.buyer-trade-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--space-4);
+}
+.buyer-trade-list > .status-panel,
+.buyer-trade-list > .text-link {
+  grid-column: 1 / -1;
+}
+.buyer-trade-list .detail-card {
+  min-width: 0;
+}
+.buyer-trade-list .detail-title {
+  overflow-wrap: anywhere;
+}
+.buyer-trade-list .form-actions {
+  justify-content: start;
+  flex-wrap: wrap;
+}
+.buyer-trade-form,
+.buyer-trade-recovery {
+  display: grid;
+  gap: var(--space-3);
+}
+.buyer-trade-recovery > .button {
+  justify-self: start;
+}
+.buyer-trade-form input,
+.buyer-trade-form textarea {
+  width: 100%;
+  min-width: 0;
+}
+.buyer-trade-estimate {
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+}
+.buyer-trade-list .status-panel {
+  min-height: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 940px) {
+  .buyer-trade-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -10,10 +10,11 @@ import {
   regionLabel,
 } from '../features/location-display.js';
 import { findAddress, readBuyerProfile } from './profile.js';
+import { renderBuyerTrade } from './trade.js';
 
 const tabs = {
-  quotes: { title: '采购报价', icon: 'tag', pending: true },
-  orders: { title: '我的订单', icon: 'order', pending: true },
+  quotes: { title: '采购报价', icon: 'tag' },
+  orders: { title: '我的订单', icon: 'order' },
   profile: { title: '买家资料', icon: 'person' },
 };
 const params = new URLSearchParams(location.search);
@@ -136,6 +137,10 @@ async function load() {
   status.textContent = '正在读取买家资料…';
   content.replaceChildren(status);
   try {
+    if (!detail && active !== 'profile') {
+      await renderBuyerTrade(active, content, { signal: request.signal });
+      return;
+    }
     const view = await readBuyerProfile({ signal: request.signal });
     if (request.signal.aborted) return;
     if (detail) renderAddress(view, request.signal);

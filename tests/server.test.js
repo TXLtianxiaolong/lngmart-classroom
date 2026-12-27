@@ -127,7 +127,6 @@ test('known endpoints enforce the read-only contract and hide local data files',
       '/miniapp/pages/order-detail/index.wxml',
       '/assets/seed.json',
       '/node_modules/leaflet/package.json',
-      '/api/orders',
     ]) {
       const unknown = await fetch(origin + path);
       assert.equal(unknown.status, 404, path);
@@ -211,52 +210,38 @@ test('the local server serves the web entry, scripts, and shared theme', async (
   });
 });
 
-test('交易菜单保留原地址，初始版不提供交易页面脚本及业务查询', async () => {
+test('交易入口保留原地址并读取初始的空业务数据', async () => {
   await withServer(':memory:', async (origin) => {
     for (const page of ['seller-quotes', 'seller-orders', 'ops-deposits', 'ops-ledger']) {
       const entry = await fetch(origin + '/?page=' + page);
       assert.equal(entry.status, 200, page);
       assert.match(await entry.text(), /id="workspace-menu"/);
-      const feature = await fetch(origin + '/features/' + page + '.js');
-      assert.equal(feature.status, 404, page);
     }
-    for (const [role, path] of [
-      ['seller', '/api/quotes'],
-      ['buyer', '/api/quotes?deliveryAddressId=address-01'],
-      ['seller', '/api/orders'],
-      ['buyer', '/api/orders'],
-      ['ops', '/api/ledger'],
+    for (const [role, path, field] of [
+      ['seller', '/api/quotes', 'quotes'],
+      ['buyer', '/api/quotes?deliveryAddressId=address-01', 'quotes'],
+      ['seller', '/api/orders', 'orders'],
+      ['buyer', '/api/orders', 'orders'],
+      ['ops', '/api/ledger?paymentRef=missing', 'entries'],
     ]) {
       const response = await fetch(origin + path, {
         headers: { Authorization: `Bearer classroom-${role}` },
       });
-      assert.equal(response.status, 404, path);
+      assert.equal(response.status, 200, path);
+      assert.deepEqual((await response.json())[field], [], path);
     }
   });
 });
 
-test('classroom trade pages do not expose transaction writes', async () => {
+test('unregistered trade actions remain unavailable', async () => {
   await withServer(':memory:', async (origin) => {
-    const writeEndpoints = [
-      ['seller', '/api/quotes'],
-      ['ops', '/api/deposits'],
-      ['buyer', '/api/orders'],
-      ['seller', '/api/orders/classroom-order/confirm'],
-      ['seller', '/api/orders/classroom-order/fulfill'],
-      ['buyer', '/api/orders/classroom-order/buyer-confirm'],
-      ['buyer', '/api/orders/classroom-order/cancel'],
-      ['seller', '/api/orders/classroom-order/accept'],
-      ['seller', '/api/orders/classroom-order/start'],
-    ];
-
-    for (const [role, path] of writeEndpoints) {
-      const response = await fetch(origin + path, {
-        method: 'POST',
-        headers: { Authorization: `Bearer classroom-${role}` },
-      });
-      assert.equal(response.status, 404, path);
-      assert.equal((await response.json()).error.code, 'NOT_FOUND');
-    }
+    const response = await fetch(origin + '/api/orders/classroom-order/cancel', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer classroom-buyer', 'Content-Type': 'application/json' },
+      body: '{}',
+    });
+    assert.equal(response.status, 404);
+    assert.equal((await response.json()).error.code, 'NOT_FOUND');
     const ops = await bootstrap(origin, 'ops');
     assert.equal(ops.accounts[0].totalFen, 0);
     assert.equal(ops.accounts[0].reservedFen, 0);

@@ -113,7 +113,8 @@ export function searchControls(placeholder) {
 
 export function listToolbar(title, filter) {
   const bar = element('div', undefined, 'list-toolbar');
-  bar.append(element('h2', title), filter);
+  bar.append(element('h2', title));
+  if (filter) bar.append(filter);
   return bar;
 }
 
